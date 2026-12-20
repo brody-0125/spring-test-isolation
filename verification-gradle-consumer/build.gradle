@@ -48,3 +48,15 @@ tasks.named('test') {
     systemProperty 'spring.datasource.password', 'fixture'
     testLogging { events 'passed', 'failed'; showStandardStreams = true }
 }
+
+// Separate probe for consumers that access the classpath during project configuration.
+def probeVersion = providers.gradleProperty('stiFixtureExplicitVersion')
+if (probeVersion.isPresent()) {
+    dependencies.add('testImplementation',
+            'io.github.brody-0125:spring-test-isolation-runtime:' + probeVersion.get())
+}
+if (providers.gradleProperty('stiFixtureEarlyResolution').isPresent()) {
+    def names = configurations.testRuntimeClasspath.files*.name
+    assert names.findAll { it.startsWith('spring-test-isolation-runtime-') } ==
+            ['spring-test-isolation-runtime-0.0.0-fixture.jar']
+}

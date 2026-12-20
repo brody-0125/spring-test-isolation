@@ -73,3 +73,16 @@ for attempt in 1 2; do
     "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
 done
 grep -Fq 'Configuration cache entry reused.' "$tmp/consumer-2.log"
+
+# Run these independently so eager resolution cannot turn the cache smoke into a false positive.
+probe=( "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/consumer"
+  --no-configuration-cache --console=plain -PstiFixtureEarlyResolution=true help )
+"${probe[@]}"
+"${probe[@]}" -PstiFixtureExplicitVersion=0.0.0-fixture
+for version in 0.0.0-alpha 9.0.0; do
+  if "${probe[@]}" "-PstiFixtureExplicitVersion=$version" >"$tmp/mismatch.log" 2>&1; then
+    echo "Expected an explicit runtime version mismatch: $version" >&2
+    exit 1
+  fi
+  grep -F "does not match declared spring-test-isolation-runtime version $version" "$tmp/mismatch.log"
+done

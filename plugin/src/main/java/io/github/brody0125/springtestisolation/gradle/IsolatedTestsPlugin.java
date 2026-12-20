@@ -15,6 +15,7 @@ import org.gradle.api.tasks.testing.junitplatform.JUnitPlatformOptions;
 import org.gradle.api.tasks.testing.testng.TestNGOptions;
 import org.gradle.process.CommandLineArgumentProvider;
 import io.github.brody0125.springtestisolation.gradle.infrastructure.InfrastructureProviders;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
@@ -98,33 +99,37 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
         String group = InfrastructureVersions.PUBLICATION_GROUP;
         String version = InfrastructureVersions.PUBLICATION_VERSION;
         String artifact = "spring-test-isolation-runtime";
-        var classpath = project.getConfigurations().getByName(JavaPlugin.TEST_RUNTIME_CLASSPATH_CONFIGURATION_NAME);
-        boolean localRuntime = false;
-        boolean matchingRuntime = false;
-        for (var dependency : classpath.getAllDependencies()) {
-            if (!group.equals(dependency.getGroup())) continue;
-            if (dependency instanceof ProjectDependency local && ":runtime".equals(local.getPath())) {
-                localRuntime = true;
-            }
-            if (dependency instanceof ExternalModuleDependency external && artifact.equals(external.getName())) {
-                var constraint = external.getVersionConstraint();
-                for (String requested : List.of(constraint.getRequiredVersion(),
-                        constraint.getStrictVersion(), constraint.getPreferredVersion())) {
-                    if (!requested.isEmpty() && !version.equals(requested)) {
-                        throw new GradleException("Spring Test Isolation plugin version " + version
-                                + " does not match declared " + artifact + " version " + requested);
-                    }
+        var configurations = project.getConfigurations();
+        var implementation = configurations.getByName(JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME);
+        var runtimeOnly = configurations.getByName(JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME);
+        String coordinates = group + ":" + artifact + ":" + version;
+        var defaultRuntime = project.getDependencies().create(coordinates);
+        project.getDependencies().getConstraints().add(runtimeOnly.getName(), coordinates,
+                constraint -> constraint.version(v -> v.strictly(version)));
+        runtimeOnly.withDependencies(dependencies -> {
+            var declared = new ArrayList<>(dependencies);
+            declared.addAll(implementation.getAllDependencies());
+            boolean localRuntime = false;
+            boolean matchingRuntime = false;
+            for (var dependency : declared) {
+                if (!group.equals(dependency.getGroup())) continue;
+                if (dependency instanceof ProjectDependency local && ":runtime".equals(local.getPath())) {
+                    localRuntime = true;
                 }
-                matchingRuntime |= version.equals(external.getVersion());
+                if (dependency instanceof ExternalModuleDependency external && artifact.equals(external.getName())) {
+                    var constraint = external.getVersionConstraint();
+                    for (String requested : List.of(constraint.getRequiredVersion(),
+                            constraint.getStrictVersion(), constraint.getPreferredVersion())) {
+                        if (!requested.isEmpty() && !version.equals(requested)) {
+                            throw new GradleException("Spring Test Isolation plugin version " + version
+                                    + " does not match declared " + artifact + " version " + requested);
+                        }
+                    }
+                    matchingRuntime |= version.equals(external.getVersion());
+                }
             }
-        }
-        if (localRuntime) return;
-        if (!matchingRuntime) {
-            project.getDependencies().add(JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME,
-                    group + ":" + artifact + ":" + version);
-        }
-        project.getDependencies().getConstraints().add(JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME,
-                group + ":" + artifact + ":" + version, constraint -> constraint.version(v -> v.strictly(version)));
+            if (!localRuntime && !matchingRuntime) dependencies.add(defaultRuntime);
+        });
     }
     @Override public void apply(Project project) {
         Options options = project.getExtensions().create("isolatedTests", Options.class);
@@ -146,8 +151,8 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
             test.setForkEvery(0);
             test.doFirst(new ValidateSettings());
         });
+        project.getPlugins().withType(JavaPlugin.class, ignored -> addDefaultTestRuntime(project));
         project.afterEvaluate(p -> {
-            if (p.getPlugins().hasPlugin(JavaPlugin.class)) addDefaultTestRuntime(p);
             int workers = options.getWorkers().get();
             if (workers < 1 || workers > 255) throw new GradleException("workers must be between 1 and 255");
             try {
