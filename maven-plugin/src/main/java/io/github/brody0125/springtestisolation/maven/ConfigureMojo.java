@@ -36,15 +36,21 @@ public class ConfigureMojo extends AbstractMojo {
                     "forkCount (" + forks + ") cannot exceed springtestisolation.maxCacheSlots (" + maxCacheSlots + ")");
         }
         try {
-            Path directory = Path.of(project.getBuild().getDirectory(), "spring-test-isolation", "worker");
+            Path directory = descriptorDirectory(project);
             Path descriptor = WorkerDescriptorFiles.writeBase(directory, jdbcBackend, cacheBackend, maxCacheSlots);
             String descriptorPath = descriptor.toAbsolutePath().toString();
-            String taskName = project.getGroupId() + ":" + project.getArtifactId();
-            SurefireIsolation.apply(surefire, descriptorPath, taskName);
             getLog().info("spring-test-isolation descriptor at " + descriptorPath
                     + " for " + forks + " Surefire fork(s); containers are not started by this plugin");
         } catch (IllegalArgumentException | IOException e) {
             throw new MojoExecutionException(e.getMessage(), e);
         }
+    }
+
+    static Path descriptorDirectory(MavenProject project) {
+        return Path.of(project.getBuild().getDirectory(), "spring-test-isolation", "worker").toAbsolutePath();
+    }
+
+    static String taskName(MavenProject project) {
+        return project.getGroupId() + ":" + project.getArtifactId();
     }
 }
