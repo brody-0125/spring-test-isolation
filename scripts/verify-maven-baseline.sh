@@ -2,7 +2,12 @@
 set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 stage="$(mktemp -d)"
-trap 'rm -rf "$stage"' EXIT
+container=
+cleanup() {
+  if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null || true; fi
+  rm -rf "$stage"
+}
+trap cleanup EXIT
 version=0.0.0-fixture
 repo="$stage/repository"
 "$root/gradlew" -p "$root" --no-daemon "-Dmaven.repo.local=$repo" "-Pversion=$version" \
@@ -43,3 +48,28 @@ mapfile -t after < <(find "$worker_dir" -mindepth 2 -maxdepth 2 -name connection
 test "${#after[@]}" -eq 2
 test -f "$(dirname "${initial[0]}")/slot-1"
 echo "Unclean Maven rerun used a fresh worker descriptor directory"
+
+# Use the same ordinary Spring/JDBC tests as the standalone Gradle consumer.
+cp "$root/verification-gradle-consumer/src/test/java/example/IsolationTest.java" \
+    "$stage/consumer/src/test/java/example/"
+container="$(docker run -d --rm -e POSTGRES_PASSWORD=fixture -p 127.0.0.1::5432 postgres:16.9-alpine)"
+for _ in {1..45}; do
+  if docker exec "$container" pg_isready -h 127.0.0.1 -U postgres >/dev/null 2>&1; then break; fi
+  sleep 1
+done
+docker exec "$container" pg_isready -h 127.0.0.1 -U postgres
+port="$(docker port "$container" 5432/tcp | cut -d: -f2)"
+for attempt in 1 2; do
+  mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" -Ppostgres-smoke \
+    -Dtest=FirstIsolationTest,SecondIsolationTest -Dspringtestisolation.maxCacheSlots=2 \
+    "-Dspring.datasource.url=jdbc:postgresql://127.0.0.1:$port/postgres" \
+    -Dspring.datasource.username=postgres -Dspring.datasource.password=fixture \
+    test | tee "$stage/postgres-$attempt.log"
+  marks="$(sed -n 's/^[[:space:]]*STI_FIXTURE /STI_FIXTURE /p' "$stage/postgres-$attempt.log")"
+  for column in 2 3 4; do
+    [[ "$(awk -v field="$column" '{print $field}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
+  done
+  [[ "$(docker exec "$container" psql -U postgres -Atqc \
+    "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+  echo "PostgreSQL attempt $attempt: two Maven fork PIDs, two databases, no databases left"
+done
