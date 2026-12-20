@@ -18,6 +18,9 @@ artifact = "spring-test-isolation-maven-plugin"
 jar = Path(repository) / "io/github/brody-0125" / artifact / version / f"{artifact}-{version}.jar"
 with ZipFile(jar) as archive:
     descriptor = ET.fromstring(archive.read("META-INF/maven/plugin.xml"))
+    participant = ET.fromstring(archive.read("META-INF/plexus/components.xml")).find("./components/component")
+assert participant.findtext("role") == "org.apache.maven.AbstractMavenLifecycleParticipant"
+assert participant.findtext("implementation").endswith(".IsolationLifecycleParticipant")
 goal = next(mojo for mojo in descriptor.findall("./mojos/mojo") if mojo.findtext("goal") == "configure")
 for element, expected in {"groupId": "io.github.brody-0125", "artifactId": artifact, "version": version}.items():
     assert descriptor.findtext(element) == expected, f"Unexpected packaged plugin {element}"

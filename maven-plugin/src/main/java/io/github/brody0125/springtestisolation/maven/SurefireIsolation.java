@@ -2,6 +2,7 @@ package io.github.brody0125.springtestisolation.maven;
 
 import io.github.brody0125.springtestisolation.WorkerFrameworkSettings;
 import org.apache.maven.model.Plugin;
+import org.apache.maven.model.PluginExecution;
 import org.apache.maven.plugin.MojoExecutionException;
 import org.apache.maven.project.MavenProject;
 import org.codehaus.plexus.util.xml.Xpp3Dom;
@@ -37,8 +38,9 @@ final class SurefireIsolation {
         return forks;
     }
 
-    static void apply(Plugin surefire, String descriptorPath, String taskName) {
-        Xpp3Dom config = configuration(surefire);
+    static void apply(PluginExecution execution, String descriptorPath, String taskName) {
+        Xpp3Dom config = (Xpp3Dom) execution.getConfiguration();
+        if (config == null) config = new Xpp3Dom("configuration");
         setChildValue(config, "parallel", "none");
         setChildValue(config, "threadCount", "1");
         setChildValue(config, "perCoreThreadCount", "false");
@@ -52,7 +54,7 @@ final class SurefireIsolation {
         setChildValue(properties, "springtestisolation.task", taskName);
         WorkerFrameworkSettings.junitPlatformSystemProperties()
                 .forEach((key, value) -> setChildValue(properties, key, value));
-        surefire.setConfiguration(config);
+        execution.setConfiguration(config);
     }
 
     private static Xpp3Dom configuration(Plugin surefire) {
