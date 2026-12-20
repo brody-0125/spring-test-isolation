@@ -2,7 +2,7 @@
 
 Gradle plugin and runtime for parallel Spring tests across worker JVMs with **per-worker** storage isolation.
 
-The plugin attaches to PostgreSQL the consumer already runs. Redis attaches only when `spring.data.redis.host` or `spring.data.redis.url` is set. It does not start containers. A Gradle Build Service owns the descriptor used for allocation, poison, and cleanup.
+On the development branch, the plugin attaches to PostgreSQL the consumer already runs. Redis attaches only when `spring.data.redis.host` or `spring.data.redis.url` is set. It does not start containers. A Gradle Build Service owns the descriptor used for allocation, poison, and cleanup.
 
 | | |
 |---|---|
@@ -29,70 +29,47 @@ Unsupported: `@Nested` with its own context, `@ContextHierarchy`, Redis Cluster/
 | `verification` / `verification-peer` | Docker integration fixtures (not published) |
 | `verification-maven` | Standalone Maven consumer smoke (`forkCount` ≥ 2) |
 
-## Quick start (consumer project)
+## Released version: 1.1.0
+
+For a Maven Central install of the Gradle plugin and runtime, use the [v1.1.0 quick start](https://github.com/brody-0125/spring-test-isolation/blob/v1.1.0/README.md#quick-start-consumer-project). In that release the Gradle plugin starts shared Testcontainers. The attach-only setup and Maven/Surefire plugin below are unreleased.
+
+## Development quick start
 
 **Requirements:** JDK 17, Gradle with JUnit Platform (default, including Kotest) or TestNG (`test { useTestNG() }`), and a PostgreSQL server the tests can reach (`spring.datasource.url` / `username` / `password`). Redis is optional until the application enables a Spring Data Redis client. Docker is required only if **you** start those servers with Testcontainers or Compose — the plugin does not start them.
 
-Publication uses [gradle.properties](gradle.properties) for the version. **Maven Central** is the only public registry — see [PUBLISHING.md](PUBLISHING.md) (Gradle plugin marker, runtime JAR, Maven plugin).
+### Maven (Surefire, local verification only)
 
-### Maven (Surefire)
+The Maven plugin is not part of the v1.1.0 release. To try the development version, use the [Maven verification project](verification-maven/pom.xml) and its Docker-backed runner instead of resolving the plugin as `1.1.0` from Maven Central. In a disposable development environment, set a distinct version before running the script:
 
-Requirements match Gradle attach: consumer `spring.datasource.url` / `username` / `password`, optional Redis via `spring.data.redis.host` or `spring.data.redis.url`. **`forkCount` is the worker count** (plain integer 1–255; per-core forms like `2C` are unsupported). The Maven plugin does not start containers.
-
-```xml
-<dependencies>
-  <dependency>
-    <groupId>io.github.brody-0125</groupId>
-    <artifactId>spring-test-isolation-runtime</artifactId>
-    <version>1.1.0</version>
-    <scope>test</scope>
-  </dependency>
-</dependencies>
-<build>
-  <plugins>
-    <plugin>
-      <groupId>io.github.brody-0125</groupId>
-      <artifactId>spring-test-isolation-maven-plugin</artifactId>
-      <version>1.1.0</version>
-      <executions>
-        <execution><goals><goal>configure</goal></goals></execution>
-      </executions>
-    </plugin>
-    <plugin>
-      <groupId>org.apache.maven.plugins</groupId>
-      <artifactId>maven-surefire-plugin</artifactId>
-      <configuration>
-        <forkCount>2</forkCount>
-        <reuseForks>false</reuseForks>
-      </configuration>
-    </plugin>
-  </plugins>
-</build>
+```bash
+VERSION=1.2.0-dev ./scripts/verify-maven.sh
 ```
 
-Evidence: `./scripts/verify-maven.ps1` or `./scripts/verify-maven.sh` (Docker).
+The runner publishes the current runtime and Maven plugin to Maven Local, then tests the fixture against those artifacts. The fixture uses `reuseForks=false`: it checks per-fork storage isolation, not Spring context reuse across classes.
 
-**Maven Local** (development, from a clone of this repo):
+### Gradle (attach-only, local development)
+
+In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the runtime and Gradle plugin to Maven Local:
 
 ```powershell
-./gradlew :runtime:publishToMavenLocal :maven-plugin:publishToMavenLocal
+./gradlew :runtime:publishToMavenLocal
 ./gradlew -p plugin publishToMavenLocal
 ```
 
-**Coordinates** (version in [gradle.properties](gradle.properties)):
+**Coordinates for this local build**:
 
 | | Value |
 |---|---|
 | Plugin ID | `io.github.brody-0125.spring-test-isolation` |
-| Runtime | `io.github.brody-0125:spring-test-isolation-runtime:1.1.0` |
+| Runtime | `io.github.brody-0125:spring-test-isolation-runtime:1.2.0-dev` |
 | Java package | `io.github.brody0125.springtestisolation` |
 | Gradle extension | `isolatedTests` |
 
-`settings.gradle` (use `mavenLocal()` while testing unpublished builds):
+`settings.gradle`:
 
 ```groovy
 pluginManagement {
-    repositories { mavenCentral() }
+    repositories { mavenLocal(); mavenCentral() }
 }
 ```
 
@@ -101,11 +78,11 @@ pluginManagement {
 ```groovy
 plugins {
     id 'java'
-    id 'io.github.brody-0125.spring-test-isolation' version '1.1.0'
+    id 'io.github.brody-0125.spring-test-isolation' version '1.2.0-dev'
 }
 repositories { mavenLocal(); mavenCentral() }
 dependencies {
-    testImplementation 'io.github.brody-0125:spring-test-isolation-runtime:1.1.0'
+    testImplementation 'io.github.brody-0125:spring-test-isolation-runtime:1.2.0-dev'
     testImplementation platform('org.springframework.boot:spring-boot-dependencies:3.5.1')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-jdbc'
