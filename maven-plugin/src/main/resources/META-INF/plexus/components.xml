@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component-set>
+    <components>
+        <component>
+            <role>org.apache.maven.AbstractMavenLifecycleParticipant</role>
+            <role-hint>spring-test-isolation</role-hint>
+            <implementation>io.github.brody0125.springtestisolation.maven.IsolationLifecycleParticipant</implementation>
+            <instantiation-strategy>singleton</instantiation-strategy>
+            <description>Configures Surefire before Maven calculates the lifecycle execution plan.</description>
+        </component>
+    </components>
+</component-set>

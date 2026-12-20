@@ -2,19 +2,54 @@
 <plugin>
     <name>spring-test-isolation-maven-plugin</name>
     <description>Maps Maven Surefire forks to spring-test-isolation workers.</description>
-    <groupId>io.github.brody-0125</groupId>
+    <groupId>@pluginGroup@</groupId>
     <artifactId>spring-test-isolation-maven-plugin</artifactId>
+    <version>@pluginVersion@</version>
     <goalPrefix>spring-test-isolation</goalPrefix>
     <isolatedRealm>false</isolatedRealm>
     <mojos>
         <mojo>
             <goal>configure</goal>
+            <description>Configures Spring Test Isolation for Maven Surefire forks.</description>
             <phase>process-test-resources</phase>
             <requiresDependencyResolution>test</requiresDependencyResolution>
             <requiresProject>true</requiresProject>
             <implementation>io.github.brody0125.springtestisolation.maven.ConfigureMojo</implementation>
             <language>java</language>
             <threadSafe>true</threadSafe>
+            <instantiationStrategy>per-lookup</instantiationStrategy>
+            <parameters>
+                <parameter>
+                    <name>project</name>
+                    <type>org.apache.maven.project.MavenProject</type>
+                    <required>true</required>
+                    <editable>false</editable>
+                </parameter>
+                <parameter>
+                    <name>jdbcBackend</name>
+                    <type>java.lang.String</type>
+                    <required>false</required>
+                    <editable>true</editable>
+                </parameter>
+                <parameter>
+                    <name>cacheBackend</name>
+                    <type>java.lang.String</type>
+                    <required>false</required>
+                    <editable>true</editable>
+                </parameter>
+                <parameter>
+                    <name>maxCacheSlots</name>
+                    <type>int</type>
+                    <required>false</required>
+                    <editable>true</editable>
+                </parameter>
+            </parameters>
+            <configuration>
+                <project implementation="org.apache.maven.project.MavenProject" default-value="${project}"/>
+                <jdbcBackend implementation="java.lang.String" default-value="postgresql">${springtestisolation.jdbcBackend}</jdbcBackend>
+                <cacheBackend implementation="java.lang.String" default-value="redis">${springtestisolation.cacheBackend}</cacheBackend>
+                <maxCacheSlots implementation="int" default-value="255">${springtestisolation.maxCacheSlots}</maxCacheSlots>
+            </configuration>
         </mojo>
     </mojos>
 </plugin>

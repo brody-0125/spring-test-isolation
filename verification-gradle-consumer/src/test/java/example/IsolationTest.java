@@ -26,7 +26,7 @@ abstract class IsolationTest {
         jdbc.execute("create table if not exists isolation_probe (id integer primary key, marker text)");
         jdbc.update("insert into isolation_probe values (1, ?)", marker);
         assertEquals(marker, jdbc.queryForObject("select marker from isolation_probe where id = 1", String.class));
-        System.out.println("STI_FIXTURE " + System.getProperty("org.gradle.test.worker") + " " + database + " " + marker);
+        System.out.println("STI_FIXTURE " + ProcessHandle.current().pid() + " " + database + " " + marker);
     }
 }
 
