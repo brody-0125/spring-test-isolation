@@ -8,6 +8,15 @@ base { archivesName = 'spring-test-isolation-maven-plugin' }
 
 java { withSourcesJar() }
 
+// Keep the packaged descriptor coordinates in sync with the published Maven artifact.
+def descriptorTokens = [pluginGroup: project.group.toString(), pluginVersion: project.version.toString()]
+tasks.named('processResources') {
+    inputs.properties(descriptorTokens)
+    filesMatching('META-INF/maven/plugin.xml') {
+        filter(org.apache.tools.ant.filters.ReplaceTokens, tokens: descriptorTokens)
+    }
+}
+
 dependencies {
     implementation project(':runtime')
     def mavenVersion = '3.9.9'

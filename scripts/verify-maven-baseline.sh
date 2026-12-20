@@ -19,7 +19,13 @@ jar = Path(repository) / "io/github/brody-0125" / artifact / version / f"{artifa
 with ZipFile(jar) as archive:
     descriptor = ET.fromstring(archive.read("META-INF/maven/plugin.xml"))
 goal = next(mojo for mojo in descriptor.findall("./mojos/mojo") if mojo.findtext("goal") == "configure")
-print("Packaged configure parameters:", [p.findtext("name") for p in goal.findall("./parameters/parameter")])
+for element, expected in {"groupId": "io.github.brody-0125", "artifactId": artifact, "version": version}.items():
+    assert descriptor.findtext(element) == expected, f"Unexpected packaged plugin {element}"
+expected_parameters = {"project", "jdbcBackend", "cacheBackend", "maxCacheSlots"}
+parameters = {p.findtext("name") for p in goal.findall("./parameters/parameter")}
+assert parameters == expected_parameters, f"Unexpected packaged configure parameters: {parameters}"
+assert goal.find("./configuration/project").get("default-value") == "${project}"
+print("Packaged configure parameters:", sorted(parameters))
 PY
 cp -R "$root/verification-maven-baseline" "$stage/consumer"
 mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" test
