@@ -79,6 +79,45 @@ test "${#after[@]}" -eq 2
 test -f "$(dirname "${initial[0]}")/slot-1"
 echo "Unclean Maven rerun used a fresh worker descriptor directory"
 
+# A parallel reactor has two opted-in consumers and one deliberately plain sibling.
+cp -R "$root/verification-maven-reactor" "$stage/reactor"
+python3 - "$root/verification-maven-baseline" "$stage/reactor" <<'PY_REACTOR'
+import shutil
+import sys
+from pathlib import Path
+from xml.etree import ElementTree as ET
+
+consumer, reactor = map(Path, sys.argv[1:])
+namespace = "http://maven.apache.org/POM/4.0.0"
+ET.register_namespace("", namespace)
+ns = {"m": namespace}
+for artifact in ("isolated-a", "plain", "isolated-b"):
+    module = reactor / artifact
+    shutil.copytree(consumer, module)
+    pom = ET.parse(module / "pom.xml")
+    pom.find("m:artifactId", ns).text = artifact
+    if artifact == "plain":
+        plugins = pom.find("./m:build/m:plugins", ns)
+        isolation = next(plugin for plugin in plugins
+                         if plugin.findtext("m:artifactId", namespaces=ns) == "spring-test-isolation-maven-plugin")
+        plugins.remove(isolation)
+        tests = module / "src/test/java/example"
+        (tests / "ForkWiringTest.java").unlink()
+        shutil.copy(reactor / "PlainSiblingTest.java", tests)
+    pom.write(module / "pom.xml", encoding="UTF-8", xml_declaration=True)
+PY_REACTOR
+mvn -B -V -T 2 -f "$stage/reactor/pom.xml" "-Dmaven.repo.local=$repo" \
+    -Dsurefire.failIfNoSpecifiedTests=true test
+for module in isolated-a isolated-b; do
+  test -f "$stage/reactor/$module/target/surefire-reports/TEST-example.ForkWiringTest.xml"
+  mapfile -t descriptors < <(find "$stage/reactor/$module/target/spring-test-isolation/worker" \
+    -mindepth 2 -maxdepth 2 -name connection.properties -type f)
+  test "${#descriptors[@]}" -eq 1
+done
+test -f "$stage/reactor/plain/target/surefire-reports/TEST-example.PlainSiblingTest.xml"
+test ! -e "$stage/reactor/plain/target/spring-test-isolation"
+echo "Parallel Maven reactor: isolated module-local descriptors; plain sibling unchanged"
+
 # Use the same ordinary Spring/JDBC tests as the standalone Gradle consumer.
 cp "$root/verification-gradle-consumer/src/test/java/example/IsolationTest.java" \
     "$stage/consumer/src/test/java/example/"

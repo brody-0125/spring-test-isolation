@@ -80,6 +80,8 @@
                     <argLine>@{argLine} -Dfixture.consumerFlag=preserved</argLine>
                     <systemPropertyVariables>
                         <fixture.consumerProperty>preserved</fixture.consumerProperty>
+                        <fixture.module>${project.artifactId}</fixture.module>
+                        <fixture.buildDirectory>${project.build.directory}</fixture.buildDirectory>
                     </systemPropertyVariables>
                 </configuration>
             </plugin>

@@ -16,6 +16,10 @@ class ForkWiringTest {
         String descriptor = System.getProperty("springtestisolation.descriptor");
         assertNotNull(descriptor, "Surefire fork did not receive the isolation descriptor");
         assertTrue(Files.isRegularFile(Path.of(descriptor)), "Fork descriptor does not exist");
-        assertEquals("example:isolation-maven-baseline", System.getProperty("springtestisolation.task"));
+        assertEquals("example:" + System.getProperty("fixture.module"),
+                System.getProperty("springtestisolation.task"));
+        assertTrue(Path.of(descriptor).normalize().startsWith(
+                Path.of(System.getProperty("fixture.buildDirectory"), "spring-test-isolation").normalize()),
+                "Descriptor does not belong to this module");
     }
 }
