@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+set -euo pipefail
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+stage="$(mktemp -d)"
+trap 'rm -rf "$stage"' EXIT
+version=0.0.0-fixture
+repo="$stage/repository"
+"$root/gradlew" -p "$root" --no-daemon "-Dmaven.repo.local=$repo" "-Pversion=$version" \
+    :descriptor:publishToMavenLocal :runtime:publishToMavenLocal :maven-plugin:publishToMavenLocal
+python3 - "$repo" "$version" <<'PY'
+import sys
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+repository, version = sys.argv[1:]
+artifact = "spring-test-isolation-maven-plugin"
+jar = Path(repository) / "io/github/brody-0125" / artifact / version / f"{artifact}-{version}.jar"
+with ZipFile(jar) as archive:
+    descriptor = ET.fromstring(archive.read("META-INF/maven/plugin.xml"))
+goal = next(mojo for mojo in descriptor.findall("./mojos/mojo") if mojo.findtext("goal") == "configure")
+print("Packaged configure parameters:", [p.findtext("name") for p in goal.findall("./parameters/parameter")])
+PY
+cp -R "$root/verification-maven-baseline" "$stage/consumer"
+mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" test

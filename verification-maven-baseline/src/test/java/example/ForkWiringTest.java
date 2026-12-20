@@ -1,0 +1,19 @@
+package example;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import org.junit.jupiter.api.Test;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class ForkWiringTest {
+    @Test void itGetsTheIsolationDescriptorAndPreservesConsumerProperties() {
+        assertEquals("preserved", System.getProperty("fixture.consumerFlag"));
+        assertEquals("preserved", System.getProperty("fixture.consumerProperty"));
+        String descriptor = System.getProperty("springtestisolation.descriptor");
+        assertNotNull(descriptor, "Surefire fork did not receive the isolation descriptor");
+        assertTrue(Files.isRegularFile(Path.of(descriptor)), "Fork descriptor does not exist");
+        assertEquals("example:isolation-maven-baseline", System.getProperty("springtestisolation.task"));
+    }
+}
