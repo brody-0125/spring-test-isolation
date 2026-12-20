@@ -99,7 +99,13 @@ awk '
 ' "$stage/maven-realm-debug.log" | tee "$stage/maven-extension-dependencies.txt"
 grep -Fq "extension>io.github.brody-0125:spring-test-isolation-maven-plugin:$version" \
     "$stage/maven-extension-dependencies.txt"
-grep -Fq 'Included:' "$stage/maven-extension-dependencies.txt"
+grep -Fq "Included: io.github.brody-0125:spring-test-isolation-descriptor:jar:$version" \
+    "$stage/maven-extension-dependencies.txt"
+if grep -Eq 'Included: (io.github.brody-0125:spring-test-isolation-runtime:|redis.clients:|org.testcontainers:|org.springframework.data:spring-data-redis:|org.postgresql:)' \
+    "$stage/maven-extension-dependencies.txt"; then
+    echo "The Maven build extension unexpectedly resolved a worker dependency" >&2
+    exit 1
+fi
 
 # An existing consumer can still declare the matching test runtime explicitly.
 cp -R "$root/verification-maven-baseline" "$stage/explicit"
