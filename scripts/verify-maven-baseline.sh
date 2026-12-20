@@ -79,6 +79,55 @@ test "${#after[@]}" -eq 2
 test -f "$(dirname "${initial[0]}")/slot-1"
 echo "Unclean Maven rerun used a fresh worker descriptor directory"
 
+# An existing consumer can still declare the matching test runtime explicitly.
+cp -R "$root/verification-maven-baseline" "$stage/explicit"
+python3 - "$stage/explicit/pom.xml" <<'PY_EXPLICIT'
+import sys
+from xml.etree import ElementTree as ET
+
+ns = "http://maven.apache.org/POM/4.0.0"
+ET.register_namespace("", ns)
+pom = ET.parse(sys.argv[1])
+dependencies = pom.getroot().find(f"{{{ns}}}dependencies")
+dependency = ET.SubElement(dependencies, f"{{{ns}}}dependency")
+for name, value in {
+    "groupId": "io.github.brody-0125",
+    "artifactId": "spring-test-isolation-runtime",
+    "version": "${fixture.runtime.version}",
+    "scope": "test",
+}.items():
+    ET.SubElement(dependency, f"{{{ns}}}{name}").text = value
+pom.write(sys.argv[1], encoding="UTF-8", xml_declaration=True)
+PY_EXPLICIT
+mvn -B -V -f "$stage/explicit/pom.xml" "-Dmaven.repo.local=$repo" \
+    "-Dfixture.runtime.version=$version" test \
+    org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
+    -DincludeScope=test "-Dmdep.outputFile=$stage/explicit-classpath"
+test -f "$stage/explicit/target/surefire-reports/TEST-example.ForkWiringTest.xml"
+python3 - "$stage/explicit-classpath" "$version" <<'PY_EXPLICIT_CP'
+import os
+import sys
+from pathlib import Path
+
+entries = Path(sys.argv[1]).read_text().strip().split(os.pathsep)
+expected = f"spring-test-isolation-runtime-{sys.argv[2]}.jar"
+assert [Path(entry).name for entry in entries].count(expected) == 1
+PY_EXPLICIT_CP
+echo "Maven explicit matching runtime: Surefire passed with exactly one runtime JAR"
+
+mkdir "$stage/mismatch"
+cp "$stage/explicit/pom.xml" "$stage/mismatch/pom.xml"
+if mvn -B -V -f "$stage/mismatch/pom.xml" "-Dmaven.repo.local=$repo" \
+    -Dfixture.runtime.version=0.0.0-mismatch test >"$stage/mismatch.log" 2>&1; then
+    cat "$stage/mismatch.log" >&2
+    echo "Mismatched isolation runtime was unexpectedly accepted" >&2
+    exit 1
+fi
+grep -F "spring-test-isolation-runtime version 0.0.0-mismatch does not match spring-test-isolation-maven-plugin $version" \
+    "$stage/mismatch.log" || { cat "$stage/mismatch.log" >&2; exit 1; }
+test ! -e "$stage/mismatch/target/spring-test-isolation"
+echo "Maven explicit mismatched runtime: rejected before writing a worker descriptor"
+
 # A parallel reactor has two opted-in consumers and one deliberately plain sibling.
 cp -R "$root/verification-maven-reactor" "$stage/reactor"
 python3 - "$root/verification-maven-baseline" "$stage/reactor" <<'PY_REACTOR'
