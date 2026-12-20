@@ -25,6 +25,8 @@ tasks.register('generateInfrastructureVersions') {
     def outFile = infrastructureVersionsDir.map {
         it.file('io/github/brody0125/springtestisolation/gradle/infrastructure/InfrastructureVersions.java')
     }
+    inputs.property('publicationGroup', project.group.toString())
+    inputs.property('publicationVersion', project.version.toString())
     outputs.file(outFile)
     doLast {
         def file = outFile.get().asFile
@@ -34,6 +36,8 @@ tasks.register('generateInfrastructureVersions') {
 /** Generated from gradle/dependency-versions.gradle — do not edit. */
 public final class InfrastructureVersions {
     private InfrastructureVersions() {}
+    public static final String PUBLICATION_GROUP = "${inputs.properties.publicationGroup}";
+    public static final String PUBLICATION_VERSION = "${inputs.properties.publicationVersion}";
     public static final String POSTGRES_IMAGE = "${containerImages.postgres}";
     public static final String MYSQL_IMAGE = "${containerImages.mysql}";
     public static final String ORACLE_IMAGE = "${containerImages.oracle}";

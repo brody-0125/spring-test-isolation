@@ -1,0 +1,16 @@
+pluginManagement {
+    repositories {
+        exclusiveContent {
+            forRepository {
+                maven { url = uri(providers.environmentVariable('STI_FIXTURE_REPO').get()) }
+            }
+            filter {
+                includeGroup('io.github.brody-0125')
+                includeGroup('io.github.brody-0125.spring-test-isolation')
+            }
+        }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+rootProject.name = 'standalone-isolation-consumer'

@@ -37,6 +37,9 @@ jobs:
           chmod +x gradlew scripts/*.sh
           ./scripts/verify.sh -Workers 2
 
+      - name: Standalone Gradle consumer
+        run: bash scripts/verify-gradle-consumer.sh
+
   config-cache:
     runs-on: ubuntu-latest
     steps:
