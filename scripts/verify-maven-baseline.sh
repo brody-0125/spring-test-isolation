@@ -21,6 +21,8 @@ with ZipFile(jar) as archive:
 goal = next(mojo for mojo in descriptor.findall("./mojos/mojo") if mojo.findtext("goal") == "configure")
 for element, expected in {"groupId": "io.github.brody-0125", "artifactId": artifact, "version": version}.items():
     assert descriptor.findtext(element) == expected, f"Unexpected packaged plugin {element}"
+assert goal.findtext("description", "").strip(), "Missing configure goal description"
+assert goal.findtext("instantiationStrategy") == "per-lookup", "Unexpected configure instantiation strategy"
 expected_parameters = {"project", "jdbcBackend", "cacheBackend", "maxCacheSlots"}
 parameters = {p.findtext("name") for p in goal.findall("./parameters/parameter")}
 assert parameters == expected_parameters, f"Unexpected packaged configure parameters: {parameters}"

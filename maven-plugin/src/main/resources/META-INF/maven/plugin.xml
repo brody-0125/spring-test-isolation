@@ -10,12 +10,14 @@
     <mojos>
         <mojo>
             <goal>configure</goal>
+            <description>Configures Spring Test Isolation for Maven Surefire forks.</description>
             <phase>process-test-resources</phase>
             <requiresDependencyResolution>test</requiresDependencyResolution>
             <requiresProject>true</requiresProject>
             <implementation>io.github.brody0125.springtestisolation.maven.ConfigureMojo</implementation>
             <language>java</language>
             <threadSafe>true</threadSafe>
+            <instantiationStrategy>per-lookup</instantiationStrategy>
             <parameters>
                 <parameter>
                     <name>project</name>
