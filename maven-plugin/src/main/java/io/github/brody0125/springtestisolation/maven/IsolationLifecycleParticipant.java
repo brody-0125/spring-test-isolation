@@ -30,11 +30,7 @@ public final class IsolationLifecycleParticipant extends AbstractMavenLifecycleP
             try {
                 // Maven has already copied plugin defaults into its individual executions.
                 Plugin surefire = SurefireIsolation.requireSurefire(project);
-                PluginExecution test = surefire.getExecutions().stream()
-                        .filter(execution -> "default-test".equals(execution.getId())
-                                && execution.getGoals().contains("test"))
-                        .findFirst()
-                        .orElseThrow(() -> new MojoExecutionException("Could not find Surefire's default-test execution"));
+                PluginExecution test = SurefireIsolation.requireTestExecution(surefire);
                 SurefireIsolation.apply(test,
                         ConfigureMojo.reserveDescriptorDirectory(project).resolve("connection.properties").toString(),
                         ConfigureMojo.taskName(project));

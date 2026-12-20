@@ -32,7 +32,7 @@ public class ConfigureMojo extends AbstractMojo {
     @Override
     public void execute() throws MojoExecutionException {
         Plugin surefire = SurefireIsolation.requireSurefire(project);
-        int forks = SurefireIsolation.parseForkCount(surefire);
+        int forks = SurefireIsolation.parseForkCount(SurefireIsolation.requireTestExecution(surefire));
         if (forks > maxCacheSlots) {
             throw new MojoExecutionException(
                     "forkCount (" + forks + ") cannot exceed springtestisolation.maxCacheSlots (" + maxCacheSlots + ")");

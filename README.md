@@ -47,6 +47,8 @@ VERSION=1.2.0-dev ./scripts/verify-maven.sh
 
 The runner publishes the current runtime and Maven plugin to Maven Local, then tests the fixture against those artifacts. The fixture uses `reuseForks=false`: it checks per-fork storage isolation, not Spring context reuse across classes.
 
+For the Maven development plugin, set `<extensions>true</extensions>` on the plugin declaration and bind its `configure` goal. It adds the matching runtime as a test dependency when not already declared. Keep exactly one active Surefire `test` execution per opted-in module. To use a named execution, disable `default-test` with `<phase>none</phase>` and bind the replacement to `test`. Set its numeric `forkCount` in that execution. Multiple active Surefire test executions in the same opted-in module are not supported.
+
 ### Gradle (attach-only, local development)
 
 In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the runtime and Gradle plugin to Maven Local:

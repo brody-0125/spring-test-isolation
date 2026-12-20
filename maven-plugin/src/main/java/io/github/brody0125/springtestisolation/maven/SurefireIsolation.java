@@ -21,9 +21,22 @@ final class SurefireIsolation {
         return plugin;
     }
 
-    static int parseForkCount(Plugin surefire) throws MojoExecutionException {
-        Xpp3Dom config = configuration(surefire);
-        Xpp3Dom forkCount = config.getChild("forkCount");
+    static PluginExecution requireTestExecution(Plugin surefire) throws MojoExecutionException {
+        var executions = surefire.getExecutions().stream()
+                .filter(execution -> execution.getGoals().contains("test") && !"none".equals(execution.getPhase()))
+                .toList();
+        if (executions.size() != 1) {
+            throw new MojoExecutionException(
+                    "Spring Test Isolation requires exactly one active Surefire test execution (found "
+                            + executions.stream().map(PluginExecution::getId).toList()
+                            + "); set phase to none on unused executions");
+        }
+        return executions.get(0);
+    }
+
+    static int parseForkCount(PluginExecution execution) throws MojoExecutionException {
+        Xpp3Dom config = (Xpp3Dom) execution.getConfiguration();
+        Xpp3Dom forkCount = config == null ? null : config.getChild("forkCount");
         String raw = forkCount != null ? forkCount.getValue() : null;
         if (raw == null || raw.isBlank()) return 1;
         if (!raw.chars().allMatch(Character::isDigit)) {
@@ -31,7 +44,12 @@ final class SurefireIsolation {
                     "forkCount must be a plain integer between 1 and 255 for worker isolation (got \""
                             + raw + "\"; per-core forms like 2C are unsupported)");
         }
-        int forks = Integer.parseInt(raw);
+        int forks;
+        try {
+            forks = Integer.parseInt(raw);
+        } catch (NumberFormatException e) {
+            throw new MojoExecutionException("forkCount must be between 1 and 255 (got " + raw + ")", e);
+        }
         if (forks < 1 || forks > 255) {
             throw new MojoExecutionException("forkCount must be between 1 and 255 (got " + forks + ")");
         }
@@ -55,11 +73,6 @@ final class SurefireIsolation {
         WorkerFrameworkSettings.junitPlatformSystemProperties()
                 .forEach((key, value) -> setChildValue(properties, key, value));
         execution.setConfiguration(config);
-    }
-
-    private static Xpp3Dom configuration(Plugin surefire) {
-        Xpp3Dom config = (Xpp3Dom) surefire.getConfiguration();
-        return config != null ? config : new Xpp3Dom("configuration");
     }
 
     private static void setChildValue(Xpp3Dom parent, String name, String value) {

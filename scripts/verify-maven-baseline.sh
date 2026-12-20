@@ -91,15 +91,36 @@ consumer, reactor = map(Path, sys.argv[1:])
 namespace = "http://maven.apache.org/POM/4.0.0"
 ET.register_namespace("", namespace)
 ns = {"m": namespace}
+def child(parent, tag, text=None):
+    element = ET.SubElement(parent, f"{{{namespace}}}{tag}")
+    element.text = text
+    return element
+
 for artifact in ("isolated-a", "plain", "isolated-b"):
     module = reactor / artifact
     shutil.copytree(consumer, module)
     pom = ET.parse(module / "pom.xml")
     pom.find("m:artifactId", ns).text = artifact
+    plugins = pom.find("./m:build/m:plugins", ns)
+    isolation = next(plugin for plugin in plugins
+                     if plugin.findtext("m:artifactId", namespaces=ns) == "spring-test-isolation-maven-plugin")
+    if artifact == "isolated-b":
+        # Plugin-level forkCount is 2. The named execution must override it to 1.
+        child(child(isolation, "configuration"), "maxCacheSlots", "1")
+        surefire = next(plugin for plugin in plugins
+                        if plugin.findtext("m:artifactId", namespaces=ns) == "maven-surefire-plugin")
+        executions = child(surefire, "executions")
+        default = child(executions, "execution")
+        child(default, "id", "default-test")
+        child(default, "phase", "none")
+        selected = child(executions, "execution")
+        child(selected, "id", "isolated-unit")
+        child(selected, "phase", "test")
+        child(child(selected, "goals"), "goal", "test")
+        config = child(selected, "configuration")
+        child(config, "forkCount", "1")
+        child(config, "reportsDirectory", "${project.build.directory}/isolated-reports")
     if artifact == "plain":
-        plugins = pom.find("./m:build/m:plugins", ns)
-        isolation = next(plugin for plugin in plugins
-                         if plugin.findtext("m:artifactId", namespaces=ns) == "spring-test-isolation-maven-plugin")
         plugins.remove(isolation)
         tests = module / "src/test/java/example"
         (tests / "ForkWiringTest.java").unlink()
@@ -108,15 +129,17 @@ for artifact in ("isolated-a", "plain", "isolated-b"):
 PY_REACTOR
 mvn -B -V -T 2 -f "$stage/reactor/pom.xml" "-Dmaven.repo.local=$repo" \
     -Dsurefire.failIfNoSpecifiedTests=true test
+test -f "$stage/reactor/isolated-a/target/surefire-reports/TEST-example.ForkWiringTest.xml"
+test -f "$stage/reactor/isolated-b/target/isolated-reports/TEST-example.ForkWiringTest.xml"
+test ! -e "$stage/reactor/isolated-b/target/surefire-reports/TEST-example.ForkWiringTest.xml"
 for module in isolated-a isolated-b; do
-  test -f "$stage/reactor/$module/target/surefire-reports/TEST-example.ForkWiringTest.xml"
   mapfile -t descriptors < <(find "$stage/reactor/$module/target/spring-test-isolation/worker" \
     -mindepth 2 -maxdepth 2 -name connection.properties -type f)
   test "${#descriptors[@]}" -eq 1
 done
 test -f "$stage/reactor/plain/target/surefire-reports/TEST-example.PlainSiblingTest.xml"
 test ! -e "$stage/reactor/plain/target/spring-test-isolation"
-echo "Parallel Maven reactor: isolated module-local descriptors; plain sibling unchanged"
+echo "Parallel Maven reactor: default and named Surefire executions isolated; plain sibling unchanged"
 
 # Use the same ordinary Spring/JDBC tests as the standalone Gradle consumer.
 cp "$root/verification-gradle-consumer/src/test/java/example/IsolationTest.java" \
