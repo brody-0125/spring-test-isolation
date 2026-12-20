@@ -49,6 +49,8 @@ The runner publishes the current runtime and Maven plugin to Maven Local, then t
 
 For the Maven development plugin, set `<extensions>true</extensions>` on the plugin declaration and bind its `configure` goal. It adds the matching runtime as a test dependency when not already declared. Keep exactly one active Surefire `test` execution per opted-in module. To use a named execution, disable `default-test` with `<phase>none</phase>` and bind the replacement to `test`. Set its numeric `forkCount` in that execution. Multiple active Surefire test executions in the same opted-in module are not supported.
 
+For a PostgreSQL-only development consumer, add `<configuration><postgresOnly>true</postgresOnly></configuration>` to that same Maven plugin declaration. The plugin automatically omits Redis, Testcontainers and other database drivers from its injected test runtime dependency. Keep your PostgreSQL driver and use an ordinary `jdbc:postgresql:` URL. Leave this option off for Redis, `jdbc:tc:` or other database backends. Explicit runtime declarations are supported with the default dependency setup.
+
 ### Gradle (attach-only, local development)
 
 In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the runtime and Gradle plugin to Maven Local:

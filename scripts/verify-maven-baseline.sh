@@ -31,7 +31,7 @@ for element, expected in {"groupId": "io.github.brody-0125", "artifactId": artif
     assert descriptor.findtext(element) == expected, f"Unexpected packaged plugin {element}"
 assert goal.findtext("description", "").strip(), "Missing configure goal description"
 assert goal.findtext("instantiationStrategy") == "per-lookup", "Unexpected configure instantiation strategy"
-expected_parameters = {"project", "jdbcBackend", "cacheBackend", "maxCacheSlots"}
+expected_parameters = {"project", "jdbcBackend", "cacheBackend", "maxCacheSlots", "postgresOnly"}
 parameters = {p.findtext("name") for p in goal.findall("./parameters/parameter")}
 assert parameters == expected_parameters, f"Unexpected packaged configure parameters: {parameters}"
 assert goal.find("./configuration/project").get("default-value") == "${project}"
@@ -244,17 +244,29 @@ for attempt in 1 2; do
 done
 
 
-# Probe a worker classpath that has only PostgreSQL infrastructure dependencies.
-# The explicit exclusions are a test input, not a consumer-facing installation recipe.
+# Verify an ordinary consumer opting in through only its existing plugin declaration.
 cp -R "$root/verification-maven-baseline" "$stage/postgres-only"
 cp "$root/verification-gradle-consumer/src/test/java/example/IsolationTest.java" \
     "$stage/postgres-only/src/test/java/example/"
-pg_only=(mvn -B -V -f "$stage/postgres-only/pom.xml" "-Dmaven.repo.local=$repo"
-    -Ppostgres-smoke,postgres-only-probe)
+python3 - "$stage/postgres-only/pom.xml" <<'PY_POSTGRES_ONLY'
+import sys
+from xml.etree import ElementTree as ET
+
+ns = "http://maven.apache.org/POM/4.0.0"
+ET.register_namespace("", ns)
+pom = ET.parse(sys.argv[1])
+plugin = next(p for p in pom.findall(f"./{{{ns}}}build/{{{ns}}}plugins/{{{ns}}}plugin")
+              if p.findtext(f"{{{ns}}}artifactId") == "spring-test-isolation-maven-plugin")
+configuration = ET.SubElement(plugin, f"{{{ns}}}configuration")
+ET.SubElement(configuration, f"{{{ns}}}postgresOnly").text = "true"
+pom.write(sys.argv[1], encoding="UTF-8", xml_declaration=True)
+PY_POSTGRES_ONLY
+pg_only=(mvn -B -V -f "$stage/postgres-only/pom.xml" "-Dmaven.repo.local=$repo" -Ppostgres-smoke)
 "${pg_only[@]}" org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree \
     -Dscope=test "-DoutputFile=$stage/postgres-only-dependencies.txt"
 cat "$stage/postgres-only-dependencies.txt"
 grep -Fq 'org.postgresql:postgresql:jar:' "$stage/postgres-only-dependencies.txt"
+grep -Fq "io.github.brody-0125:spring-test-isolation-runtime:jar:$version:test" "$stage/postgres-only-dependencies.txt"
 if grep -Eq 'org.testcontainers:|redis.clients:|io.lettuce:|org.springframework.data:spring-data-redis:|com.mysql:|com.oracle.database.jdbc:' \
     "$stage/postgres-only-dependencies.txt"; then
     echo "PostgreSQL-only fixture resolved optional infrastructure" >&2

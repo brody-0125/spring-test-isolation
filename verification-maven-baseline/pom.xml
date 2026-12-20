@@ -43,26 +43,6 @@
                 </dependency>
             </dependencies>
         </profile>
-        <!-- Classpath probe only: verify worker startup independently of the default artifact graph. -->
-        <profile>
-            <id>postgres-only-probe</id>
-            <dependencies>
-                <dependency>
-                    <groupId>io.github.brody-0125</groupId>
-                    <artifactId>spring-test-isolation-runtime</artifactId>
-                    <version>${isolation.version}</version>
-                    <scope>test</scope>
-                    <exclusions>
-                        <exclusion><groupId>org.testcontainers</groupId><artifactId>*</artifactId></exclusion>
-                        <exclusion><groupId>org.springframework.data</groupId><artifactId>spring-data-redis</artifactId></exclusion>
-                        <exclusion><groupId>redis.clients</groupId><artifactId>*</artifactId></exclusion>
-                        <exclusion><groupId>io.lettuce</groupId><artifactId>*</artifactId></exclusion>
-                        <exclusion><groupId>com.mysql</groupId><artifactId>*</artifactId></exclusion>
-                        <exclusion><groupId>com.oracle.database.jdbc</groupId><artifactId>*</artifactId></exclusion>
-                    </exclusions>
-                </dependency>
-            </dependencies>
-        </profile>
     </profiles>
     <build>
         <plugins>

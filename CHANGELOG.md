@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Maven PostgreSQL-only consumers can opt into a smaller test runtime graph in the isolation plugin declaration without adding a separate runtime dependency.
+
 - The Gradle plugin adds its matching isolation runtime to the default Java test runtime classpath. An explicit test dependency is still needed to import isolation APIs.
 
 - Per-worker JDBC databases when attaching to consumer `jdbc:tc:` URLs (PostgreSQL, MySQL, Oracle): `TC_DAEMON=true` required; `TC_INITFUNCTION` runs on each worker database after create. Verification fixture: `:verification:jdbcTcTest` (also `-PjdbcBackend=mysql` / `oracle`).
