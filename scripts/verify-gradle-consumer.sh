@@ -74,6 +74,17 @@ for attempt in 1 2; do
 done
 grep -Fq 'Configuration cache entry reused.' "$tmp/consumer-2.log"
 
+# Record the consumer's resolved graphs separately from the producer's project dependencies.
+gradle_report=( "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/consumer"
+  --no-configuration-cache --console=plain )
+echo "Gradle consumer plugin classpath"
+"${gradle_report[@]}" buildEnvironment | tee "$tmp/gradle-plugin-dependencies.txt"
+grep -Fq 'io.github.brody-0125:spring-test-isolation-gradle-plugin' "$tmp/gradle-plugin-dependencies.txt"
+echo "Gradle consumer test worker runtime"
+"${gradle_report[@]}" dependencies --configuration testRuntimeClasspath |
+  tee "$tmp/gradle-test-dependencies.txt"
+grep -Fq 'io.github.brody-0125:spring-test-isolation-runtime' "$tmp/gradle-test-dependencies.txt"
+
 # Run these independently so eager resolution cannot turn the cache smoke into a false positive.
 probe=( "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/consumer"
   --no-configuration-cache --console=plain -PstiFixtureEarlyResolution=true help )

@@ -79,6 +79,28 @@ test "${#after[@]}" -eq 2
 test -f "$(dirname "${initial[0]}")/slot-1"
 echo "Unclean Maven rerun used a fresh worker descriptor directory"
 
+# Report project test dependencies separately from the Maven extension realm.
+echo "Maven consumer project test dependencies"
+mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" \
+    org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree \
+    -Dscope=test -Dverbose=true | tee "$stage/maven-test-dependencies.txt"
+grep -Fq "io.github.brody-0125:spring-test-isolation-runtime:jar:$version:test" \
+    "$stage/maven-test-dependencies.txt"
+mvn -B -X -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" validate \
+    >"$stage/maven-realm-debug.log" 2>&1
+echo "Maven build extension realm"
+awk '
+  /Populating class realm / {
+    active = index($0, "extension>io.github.brody-0125:spring-test-isolation-maven-plugin:") > 0
+    if (active) print
+    next
+  }
+  active && /Included:/ { print }
+' "$stage/maven-realm-debug.log" | tee "$stage/maven-extension-dependencies.txt"
+grep -Fq "extension>io.github.brody-0125:spring-test-isolation-maven-plugin:$version" \
+    "$stage/maven-extension-dependencies.txt"
+grep -Fq 'Included:' "$stage/maven-extension-dependencies.txt"
+
 # An existing consumer can still declare the matching test runtime explicitly.
 cp -R "$root/verification-maven-baseline" "$stage/explicit"
 python3 - "$stage/explicit/pom.xml" <<'PY_EXPLICIT'
