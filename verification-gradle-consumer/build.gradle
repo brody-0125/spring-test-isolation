@@ -1,0 +1,50 @@
+plugins {
+    id 'java'
+    id 'io.github.brody-0125.spring-test-isolation' version '0.0.0-fixture'
+}
+
+repositories {
+    exclusiveContent {
+        forRepository {
+            maven { url = uri(providers.environmentVariable('STI_FIXTURE_REPO').get()) }
+        }
+        filter { includeGroup('io.github.brody-0125') }
+    }
+    mavenCentral()
+}
+
+dependencies {
+    testImplementation platform('org.springframework.boot:spring-boot-dependencies:3.5.1')
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-jdbc'
+    testRuntimeOnly 'org.postgresql:postgresql'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+abstract class VerifyIsolationClasspath extends DefaultTask {
+    @InputFiles abstract ConfigurableFileCollection getTestRuntimeFiles()
+    @InputFiles abstract ConfigurableFileCollection getTestCompileFiles()
+    @InputFiles abstract ConfigurableFileCollection getMainRuntimeFiles()
+
+    @TaskAction void verify() {
+        def prefix = 'spring-test-isolation-runtime-'
+        assert testRuntimeFiles.files*.name.findAll { it.startsWith(prefix) } ==
+                ['spring-test-isolation-runtime-0.0.0-fixture.jar']
+        assert !testCompileFiles.files*.name.any { it.startsWith(prefix) }
+        assert !mainRuntimeFiles.files*.name.any { it.startsWith(prefix) }
+    }
+}
+
+def verifyIsolationClasspath = tasks.register('verifyIsolationClasspath', VerifyIsolationClasspath) {
+    testRuntimeFiles.from(configurations.testRuntimeClasspath)
+    testCompileFiles.from(configurations.testCompileClasspath)
+    mainRuntimeFiles.from(configurations.runtimeClasspath)
+}
+
+tasks.named('test') {
+    dependsOn verifyIsolationClasspath
+    systemProperty 'spring.datasource.url', providers.environmentVariable('STI_FIXTURE_JDBC').get()
+    systemProperty 'spring.datasource.username', 'postgres'
+    systemProperty 'spring.datasource.password', 'fixture'
+    testLogging { events 'passed', 'failed'; showStandardStreams = true }
+}
