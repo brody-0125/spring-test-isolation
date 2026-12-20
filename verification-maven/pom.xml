@@ -69,6 +69,7 @@
                 <groupId>io.github.brody-0125</groupId>
                 <artifactId>spring-test-isolation-maven-plugin</artifactId>
                 <version>${spring-test-isolation.version}</version>
+                <extensions>true</extensions>
                 <executions>
                     <execution>
                         <goals>

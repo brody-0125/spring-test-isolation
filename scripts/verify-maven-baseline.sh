@@ -33,4 +33,13 @@ assert goal.find("./configuration/project").get("default-value") == "${project}"
 print("Packaged configure parameters:", sorted(parameters))
 PY
 cp -R "$root/verification-maven-baseline" "$stage/consumer"
+worker_dir="$stage/consumer/target/spring-test-isolation/worker"
 mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" test
+mapfile -t initial < <(find "$worker_dir" -mindepth 2 -maxdepth 2 -name connection.properties -type f)
+test "${#initial[@]}" -eq 1
+touch "$(dirname "${initial[0]}")/slot-1"
+mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" test
+mapfile -t after < <(find "$worker_dir" -mindepth 2 -maxdepth 2 -name connection.properties -type f)
+test "${#after[@]}" -eq 2
+test -f "$(dirname "${initial[0]}")/slot-1"
+echo "Unclean Maven rerun used a fresh worker descriptor directory"

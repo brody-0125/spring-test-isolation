@@ -12,9 +12,11 @@ import org.apache.maven.project.MavenProject;
 
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.UUID;
 
 @Mojo(name = "configure", defaultPhase = LifecyclePhase.PROCESS_TEST_RESOURCES, threadSafe = true)
 public class ConfigureMojo extends AbstractMojo {
+    private static final String RUN_DIRECTORY = "springtestisolation.maven.runDirectory";
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
 
@@ -46,8 +48,21 @@ public class ConfigureMojo extends AbstractMojo {
         }
     }
 
-    static Path descriptorDirectory(MavenProject project) {
-        return Path.of(project.getBuild().getDirectory(), "spring-test-isolation", "worker").toAbsolutePath();
+    static Path reserveDescriptorDirectory(MavenProject project) throws MojoExecutionException {
+        if (project.getContextValue(RUN_DIRECTORY) == null) {
+            Path directory = Path.of(project.getBuild().getDirectory(), "spring-test-isolation", "worker",
+                    UUID.randomUUID().toString()).toAbsolutePath();
+            project.setContextValue(RUN_DIRECTORY, directory.toString());
+        }
+        return descriptorDirectory(project);
+    }
+
+    static Path descriptorDirectory(MavenProject project) throws MojoExecutionException {
+        Object path = project.getContextValue(RUN_DIRECTORY);
+        if (!(path instanceof String directory)) {
+            throw new MojoExecutionException("Enable extensions on spring-test-isolation-maven-plugin and bind configure to the lifecycle");
+        }
+        return Path.of(directory);
     }
 
     static String taskName(MavenProject project) {

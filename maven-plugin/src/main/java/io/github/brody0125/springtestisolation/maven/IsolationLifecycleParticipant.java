@@ -36,7 +36,7 @@ public final class IsolationLifecycleParticipant extends AbstractMavenLifecycleP
                         .findFirst()
                         .orElseThrow(() -> new MojoExecutionException("Could not find Surefire's default-test execution"));
                 SurefireIsolation.apply(test,
-                        ConfigureMojo.descriptorDirectory(project).resolve("connection.properties").toString(),
+                        ConfigureMojo.reserveDescriptorDirectory(project).resolve("connection.properties").toString(),
                         ConfigureMojo.taskName(project));
                 wireRuntime(project, isolation.getVersion());
                 LOG.info(() -> "Configured Surefire execution " + test.getId() + " in " + project.getId());
