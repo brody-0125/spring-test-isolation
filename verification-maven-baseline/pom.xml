@@ -47,6 +47,16 @@
     <build>
         <plugins>
             <plugin>
+                <groupId>org.jacoco</groupId>
+                <artifactId>jacoco-maven-plugin</artifactId>
+                <version>0.8.13</version>
+                <executions>
+                    <execution>
+                        <goals><goal>prepare-agent</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>io.github.brody-0125</groupId>
                 <artifactId>spring-test-isolation-maven-plugin</artifactId>
                 <version>${isolation.version}</version>
@@ -67,7 +77,7 @@
                 <configuration>
                     <forkCount>2</forkCount>
                     <reuseForks>false</reuseForks>
-                    <argLine>-Dfixture.consumerFlag=preserved</argLine>
+                    <argLine>@{argLine} -Dfixture.consumerFlag=preserved</argLine>
                     <systemPropertyVariables>
                         <fixture.consumerProperty>preserved</fixture.consumerProperty>
                     </systemPropertyVariables>

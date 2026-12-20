@@ -43,7 +43,37 @@ mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" test
 mapfile -t initial < <(find "$worker_dir" -mindepth 2 -maxdepth 2 -name connection.properties -type f)
 test "${#initial[@]}" -eq 1
 touch "$(dirname "${initial[0]}")/slot-1"
-mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" test
+mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" package jacoco:report \
+    org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
+    -DincludeScope=runtime "-Dmdep.outputFile=$stage/runtime-classpath"
+mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" \
+    org.apache.maven.plugins:maven-dependency-plugin:3.8.1:build-classpath \
+    -DincludeScope=test "-Dmdep.outputFile=$stage/test-classpath"
+python3 - "$stage" <<'PY_CHECK'
+import os
+import sys
+from pathlib import Path
+from xml.etree import ElementTree as ET
+from zipfile import ZipFile
+
+stage = Path(sys.argv[1])
+target = stage / "consumer/target"
+report = ET.parse(target / "site/jacoco/jacoco.xml")
+probe = report.find(".//class[@name='example/CoverageProbe']")
+assert probe is not None
+assert int(probe.find("counter[@type='LINE']").get("covered")) > 0
+assert (target / "jacoco.exec").stat().st_size > 0
+runtime = "spring-test-isolation-runtime-0.0.0-fixture.jar"
+test_classpath = (stage / "test-classpath").read_text().strip().split(os.pathsep)
+main_classpath = (stage / "runtime-classpath").read_text().strip().split(os.pathsep)
+assert [Path(path).name for path in test_classpath].count(runtime) == 1
+assert not any("spring-test-isolation-" in Path(path).name for path in main_classpath)
+with ZipFile(target / "isolation-maven-baseline-0.0.0-SNAPSHOT.jar") as jar:
+    entries = jar.namelist()
+assert "example/CoverageProbe.class" in entries
+assert not any("springtestisolation" in entry or entry.endswith(".jar") for entry in entries)
+print("JaCoCo recorded the consumer probe; isolation stayed out of the production classpath and JAR")
+PY_CHECK
 mapfile -t after < <(find "$worker_dir" -mindepth 2 -maxdepth 2 -name connection.properties -type f)
 test "${#after[@]}" -eq 2
 test -f "$(dirname "${initial[0]}")/slot-1"
