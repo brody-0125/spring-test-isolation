@@ -8,7 +8,8 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ForkWiringTest {
-    @Test void itGetsTheIsolationDescriptorAndPreservesConsumerProperties() {
+    @Test void itGetsTheIsolationRuntimeAndPreservesConsumerProperties() throws ClassNotFoundException {
+        Class.forName("io.github.brody0125.springtestisolation.WorkerStore", false, getClass().getClassLoader());
         assertEquals("preserved", System.getProperty("fixture.consumerFlag"));
         assertEquals("preserved", System.getProperty("fixture.consumerProperty"));
         String descriptor = System.getProperty("springtestisolation.descriptor");

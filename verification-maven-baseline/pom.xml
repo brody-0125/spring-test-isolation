@@ -12,13 +12,6 @@
         <isolation.version>0.0.0-fixture</isolation.version>
     </properties>
     <dependencies>
-        <!-- Preserve the existing explicit runtime path for this baseline. -->
-        <dependency>
-            <groupId>io.github.brody-0125</groupId>
-            <artifactId>spring-test-isolation-runtime</artifactId>
-            <version>${isolation.version}</version>
-            <scope>test</scope>
-        </dependency>
         <dependency>
             <groupId>org.junit.jupiter</groupId>
             <artifactId>junit-jupiter</artifactId>
