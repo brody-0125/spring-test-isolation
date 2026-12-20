@@ -1,9 +1,37 @@
 package io.github.brody0125.springtestisolation.jdbc;
 
 import org.junit.jupiter.api.Test;
+import java.net.URL;
+import java.net.URLClassLoader;
 import static org.junit.jupiter.api.Assertions.*;
 
 class JdbcWorkerUrlsTest {
+    @Test void plainJdbcDoesNotRequireTestcontainersOnTheClasspath() throws Exception {
+        var urls = new URL[] {
+                JdbcWorkerUrls.class.getProtectionDomain().getCodeSource().getLocation(),
+                PlainJdbcProbe.class.getProtectionDomain().getCodeSource().getLocation()
+        };
+        try (var isolated = new URLClassLoader(urls, ClassLoader.getPlatformClassLoader())) {
+            assertThrows(ClassNotFoundException.class,
+                    () -> isolated.loadClass("org.testcontainers.jdbc.ConnectionUrl"));
+            Runnable probe = (Runnable) isolated.loadClass(PlainJdbcProbe.class.getName())
+                    .getConstructor().newInstance();
+            probe.run();
+        }
+    }
+
+    public static final class PlainJdbcProbe implements Runnable {
+        @Override public void run() {
+            String admin = "jdbc:postgresql://localhost:5432/admin_db?sslmode=disable";
+            JdbcWorkerUrls.validateAdminUrl(admin);
+            if (JdbcWorkerUrls.hasInitFunction(admin)
+                    || !"jdbc:postgresql://localhost:5432/ptk_worker?sslmode=disable"
+                        .equals(JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker"))) {
+                throw new AssertionError("Plain JDBC URL must work without Testcontainers");
+            }
+        }
+    }
+
     @Test void postgresUrlSwapsDatabaseSegment() {
         String admin = "jdbc:postgresql://localhost:5432/admin_db?sslmode=disable";
         assertEquals("jdbc:postgresql://localhost:5432/ptk_worker?sslmode=disable",

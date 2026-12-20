@@ -8,7 +8,8 @@ public final class JdbcWorkerUrls {
     private JdbcWorkerUrls() {}
 
     public static boolean isTestcontainersJdbc(String url) {
-        return url != null && ConnectionUrl.accepts(url);
+        // Testcontainers 2.0.5 recognizes this exact prefix. Plain JDBC must not load its parser.
+        return url != null && url.startsWith("jdbc:tc:");
     }
 
     public static void validateAdminUrl(String adminUrl) {
