@@ -43,6 +43,10 @@ test {
     }
     exclude '**/session/**', '**/JdbcTcIsolation*Test.class'
     systemProperty 'fixture.classpath', sourceSets.test.runtimeClasspath.asPath
+    if (providers.gradleProperty('jedisFixture').getOrElse('false') == 'true') {
+        systemProperty 'spring.data.redis.client-type', 'jedis'
+        systemProperty 'fixture.jedis', 'true'
+    }
     maxHeapSize = '384m'
     testLogging { events 'passed', 'failed', 'skipped'; showStandardStreams = true }
 }

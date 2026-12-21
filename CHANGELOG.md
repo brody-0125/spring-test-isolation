@@ -9,6 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Accept standalone Jedis factories for explicitly configured Redis isolation and expose the worker settings through the legacy Redis connection property aliases.
 - The PostgreSQL-only Gradle plugin marker omits provisioning libraries from the build classpath and injects a lean test runtime without Redis, Testcontainers, or JDBC drivers. The consumer supplies its PostgreSQL driver.
 
 - Maven PostgreSQL-only consumers can opt into a smaller test runtime graph in the isolation plugin declaration without adding a separate runtime dependency.

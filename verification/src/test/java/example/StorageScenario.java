@@ -34,6 +34,16 @@ abstract class StorageScenario {
                 + " threads=" + java.lang.management.ManagementFactory.getThreadMXBean().getThreadCount()
                 + " connections=" + jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM records", Integer.class));
+        if (Boolean.getBoolean("fixture.jedis")) {
+            assertInstanceOf(org.springframework.data.redis.connection.jedis.JedisConnectionFactory.class,
+                    redis.getConnectionFactory());
+            assertEquals(store.redisHost(), context.getEnvironment().getProperty("redis.connection.host"));
+            assertEquals(Integer.toString(store.redisPort()), context.getEnvironment().getProperty("redis.connection.port"));
+            assertEquals(Integer.toString(store.redisDatabase), context.getEnvironment().getProperty("redis.connection.db"));
+            assertEquals(store.redisUsername(), context.getEnvironment().getProperty("redis.connection.username"));
+            assertTrue(store.redisPassword().equals(context.getEnvironment().getProperty("redis.connection.password")),
+                    "legacy Redis credentials must point at the worker");
+        }
         assertNull(redis.opsForValue().get("same-key"));
         assertEquals(0, work.localCount);
         work.localCount++;

@@ -24,6 +24,15 @@ class AttachOverlayTest {
         assertNull(overlay.getProperty(InfrastructureDescriptor.REDIS_HOST));
     }
 
+    @Test void rejectsConflictingLegacyRedisConnection() {
+        var env = new MockEnvironment().withProperty("spring.datasource.url", "jdbc:postgresql://localhost/db")
+                .withProperty("spring.data.redis.host", "redis.example")
+                .withProperty("spring.data.redis.port", "6380")
+                .withProperty("redis.connection.host", "redis.example")
+                .withProperty("redis.connection.port", "6379");
+        assertThrows(IllegalStateException.class, () -> IsolationCustomizerFactory.attachOverlay(env));
+    }
+
     @Test void springDataRedisHostEnablesRedis() {
         var env = new MockEnvironment()
                 .withProperty("spring.datasource.url", "jdbc:postgresql://localhost/db")
