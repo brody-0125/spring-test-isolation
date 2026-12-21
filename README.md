@@ -125,9 +125,16 @@ This repository’s `verification/build.gradle` is a full example: it starts Pos
 
 ### Testcontainers JDBC (`jdbc:tc:`)
 
-When `spring.datasource.url` uses Testcontainers JDBC (`jdbc:tc:…`), the runtime treats it as admin access to one shared container, creates a **per-worker** database (PostgreSQL/MySQL) or schema user (Oracle), and rewrites `spring.datasource.url` to that worker target. Set `TC_DAEMON=true` so every worker shares the same container. If the URL declares `TC_INITFUNCTION`, that function runs on **each** worker database after it is created (not only on the catalog in the consumer URL). Non-daemon `jdbc:tc` URLs fail fast because each connection would start a separate container.
+For PostgreSQL, a `jdbc:tc:postgresql:` URL must include `TC_DAEMON=true`. In each test JVM the runtime
+opens the Testcontainers admin URL, creates a database on that container, and connects the worker
+directly to the mapped PostgreSQL endpoint. If set, `TC_INITFUNCTION` also runs on the new worker database.
+The JDBC driver does not share its container across JVMs. To share one server across forks, start
+PostgreSQL outside the test JVMs and pass a plain `jdbc:postgresql:` admin URL.
+Set non-default container credentials with the PostgreSQL provider's `user` and `password` URL parameters.
 
-Evidence: `./gradlew :verification:jdbcTcTest` (PostgreSQL default; `-PjdbcBackend=mysql` or `oracle` for other JDBC backends).
+Verification: `./gradlew :verification:jdbcTcTest`. The PostgreSQL integration test does not cover
+Testcontainers JDBC for other database backends.
+
 
 ## Application responsibilities
 

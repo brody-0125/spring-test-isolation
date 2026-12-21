@@ -15,7 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Gradle plugin adds its matching isolation runtime to the default Java test runtime classpath. An explicit test dependency is still needed to import isolation APIs.
 
-- Per-worker JDBC databases when attaching to consumer `jdbc:tc:` URLs (PostgreSQL, MySQL, Oracle): `TC_DAEMON=true` required; `TC_INITFUNCTION` runs on each worker database after create. Verification fixture: `:verification:jdbcTcTest` (also `-PjdbcBackend=mysql` / `oracle`).
+- PostgreSQL Testcontainers JDBC workers now use the ordinary JDBC endpoint of their admin container, with a separate catalog and per-worker `TC_INITFUNCTION`. `TC_DAEMON=true` keeps the container alive inside each JVM; it does not share the container across forks.
 
 - An opted-in Maven module can use the default Surefire test execution or a single active named test execution. The plugin preserves execution-specific fork settings and adds its matching runtime only to the test classpath when not already declared.
 

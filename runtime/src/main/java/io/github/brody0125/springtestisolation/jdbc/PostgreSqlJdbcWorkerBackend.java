@@ -8,6 +8,7 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import org.testcontainers.jdbc.ConnectionUrl;
 import javax.sql.DataSource;
 
 public final class PostgreSqlJdbcWorkerBackend implements JdbcWorkerBackend {
@@ -16,14 +17,48 @@ public final class PostgreSqlJdbcWorkerBackend implements JdbcWorkerBackend {
     @Override public String id() { return ID; }
 
     @Override public String buildWorkerJdbcUrl(WorkerStore store, String databaseName) {
-        return JdbcWorkerUrls.withDatabaseName(store.infrastructureProperty(InfrastructureDescriptor.JDBC_URL), databaseName);
+        String adminUrl = store.infrastructureProperty(InfrastructureDescriptor.JDBC_URL);
+        if (!adminUrl.startsWith("jdbc:tc:postgresql:")) {
+            return JdbcWorkerUrls.withDatabaseName(adminUrl, databaseName);
+        }
+        // The Testcontainers driver caches by the full proxy URL in this JVM. Rewriting
+        // that proxy URL starts another container instead of switching databases.
+        try (Connection admin = store.openAdminJdbc()) {
+            var metadata = admin.getMetaData();
+            var parameters = ConnectionUrl.newInstance(adminUrl).getQueryParameters();
+            // The PostgreSQL provider uses these raw parser values (not Spring's credentials).
+            String username = parameters.getOrDefault("user", "test");
+            if (!username.equals(metadata.getUserName())) {
+                throw new IllegalStateException("Testcontainers PostgreSQL admin user differs from its configured provider user");
+            }
+            String directUrl = metadata.getURL();
+            if (directUrl == null || !directUrl.startsWith("jdbc:postgresql:")) {
+                throw new IllegalStateException("Testcontainers PostgreSQL did not provide a direct JDBC endpoint");
+            }
+            store.useWorkerJdbcCredentials(username, parameters.getOrDefault("password", "test"));
+            return JdbcWorkerUrls.withDatabaseName(JdbcWorkerUrls.withoutCredentials(directUrl), databaseName);
+        } catch (SQLException failure) {
+            // A driver diagnostic can include URL query credentials; do not expose it here.
+            throw new IllegalStateException("Cannot resolve the Testcontainers PostgreSQL endpoint (SQLState "
+                    + failure.getSQLState() + ")");
+        }
     }
 
     @Override public void createWorkerDatabase(WorkerStore store, String databaseName) throws Exception {
-        try (Connection c = store.openAdminJdbc(); Statement s = c.createStatement()) {
-            s.execute("CREATE DATABASE " + quoteIdentifier(databaseName));
+        boolean created = false;
+        try {
+            try (Connection c = store.openAdminJdbc(); Statement s = c.createStatement()) {
+                s.execute("CREATE DATABASE " + quoteIdentifier(databaseName));
+                created = true;
+            }
+            JdbcInitFunctions.afterWorkerDatabaseCreated(store);
+        } catch (Exception failure) {
+            if (created) {
+                try { dropWorkerDatabase(store, databaseName); }
+                catch (SQLException cleanup) { failure.addSuppressed(cleanup); }
+            }
+            throw failure;
         }
-        JdbcInitFunctions.afterWorkerDatabaseCreated(store);
     }
 
     @Override public void resetWorkerData(WorkerStore store) throws Exception {

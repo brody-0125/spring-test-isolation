@@ -38,6 +38,14 @@ class JdbcWorkerUrlsTest {
                 JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker"));
     }
 
+    @Test void postgresWorkerUrlDropsCredentialsButPreservesOrdinaryOptions() {
+        assertEquals("jdbc:postgresql://localhost/db?sslmode=disable&connectTimeout=5",
+                JdbcWorkerUrls.withoutCredentials(
+                        "jdbc:postgresql://localhost/db?sslmode=disable&user=fixture&%70assword=fixture&connectTimeout=5"));
+        assertEquals("jdbc:postgresql://localhost/db",
+                JdbcWorkerUrls.withoutCredentials("jdbc:postgresql://localhost/db?password=fixture&user=fixture"));
+    }
+
     @Test void testcontainersUrlRequiresDaemonMode() {
         String url = "jdbc:tc:postgresql:16-alpine:///admin?TC_INITFUNCTION=com.example.Init::run";
         var error = assertThrows(IllegalStateException.class, () -> JdbcWorkerUrls.validateAdminUrl(url));
