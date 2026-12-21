@@ -53,6 +53,14 @@ For a PostgreSQL-only development consumer, add `<configuration><postgresOnly>tr
 
 ### Gradle (attach-only, local development)
 
+For a PostgreSQL-only suite, use the development plugin ID
+`io.github.brody-0125.spring-test-isolation-postgresql` **instead of** the default ID.
+One plugin declaration adds isolation to the Java test runtime without bringing in Redis,
+Testcontainers, or unrelated JDBC drivers. Keep the project's PostgreSQL driver and use a plain
+`jdbc:postgresql:` URL. Do not declare the isolation runtime separately with this marker.
+Use the default plugin for Redis, `jdbc:tc:`, other JDBC backends, or suites that import runtime APIs.
+A different dependency path in the same build can still bring in optional libraries.
+
 In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the runtime and Gradle plugin to Maven Local:
 
 ```powershell

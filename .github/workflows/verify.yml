@@ -37,7 +37,10 @@ jobs:
           chmod +x gradlew scripts/*.sh
           ./scripts/verify.sh -Workers 2
 
-      - name: Standalone Gradle consumer
+      - name: Default Gradle JDBC Testcontainers
+        run: ./gradlew :verification:jdbcTcTest --max-workers=2 --console=plain
+
+      - name: Standalone Gradle consumers
         run: bash scripts/verify-gradle-consumer.sh
 
   config-cache:

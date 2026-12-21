@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The PostgreSQL-only Gradle plugin marker omits provisioning libraries from the build classpath and injects a lean test runtime without Redis, Testcontainers, or JDBC drivers. The consumer supplies its PostgreSQL driver.
+
 - Maven PostgreSQL-only consumers can opt into a smaller test runtime graph in the isolation plugin declaration without adding a separate runtime dependency.
 
 - The Gradle plugin adds its matching isolation runtime to the default Java test runtime classpath. An explicit test dependency is still needed to import isolation APIs.

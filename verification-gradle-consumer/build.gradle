@@ -25,6 +25,7 @@ abstract class VerifyIsolationClasspath extends DefaultTask {
     @InputFiles abstract ConfigurableFileCollection getTestRuntimeFiles()
     @InputFiles abstract ConfigurableFileCollection getTestCompileFiles()
     @InputFiles abstract ConfigurableFileCollection getMainRuntimeFiles()
+    @Input abstract Property<Boolean> getPostgresOnly()
 
     @TaskAction void verify() {
         def prefix = 'spring-test-isolation-runtime-'
@@ -32,6 +33,12 @@ abstract class VerifyIsolationClasspath extends DefaultTask {
                 ['spring-test-isolation-runtime-0.0.0-fixture.jar']
         assert !testCompileFiles.files*.name.any { it.startsWith(prefix) }
         assert !mainRuntimeFiles.files*.name.any { it.startsWith(prefix) }
+        if (postgresOnly.get()) {
+            assert testRuntimeFiles.files*.name.any { it.startsWith('postgresql-') }
+            assert !testRuntimeFiles.files*.name.any {
+                it ==~ /^(testcontainers|jedis|lettuce-core|spring-data-redis|mysql-connector-j|ojdbc11)-.+\.jar$/
+            }
+        }
     }
 }
 
@@ -39,6 +46,7 @@ def verifyIsolationClasspath = tasks.register('verifyIsolationClasspath', Verify
     testRuntimeFiles.from(configurations.testRuntimeClasspath)
     testCompileFiles.from(configurations.testCompileClasspath)
     mainRuntimeFiles.from(configurations.runtimeClasspath)
+    postgresOnly.set(pluginManager.hasPlugin('io.github.brody-0125.spring-test-isolation-postgresql'))
 }
 
 tasks.named('test') {
@@ -46,10 +54,16 @@ tasks.named('test') {
     systemProperty 'spring.datasource.url', providers.environmentVariable('STI_FIXTURE_JDBC').get()
     systemProperty 'spring.datasource.username', 'postgres'
     systemProperty 'spring.datasource.password', 'fixture'
+    if (providers.gradleProperty('stiFixtureRuntimeRedis').isPresent()) {
+        systemProperty 'spring.data.redis.host', '127.0.0.1'
+    }
     testLogging { events 'passed', 'failed'; showStandardStreams = true }
 }
 
-// Separate probe for consumers that access the classpath during project configuration.
+// Separate probes keep the configuration-cache and runtime-classpath tests independent.
+if (providers.gradleProperty('stiFixtureRedis').isPresent()) {
+    isolatedTests.cacheBackend = 'redis'
+}
 def probeVersion = providers.gradleProperty('stiFixtureExplicitVersion')
 if (probeVersion.isPresent()) {
     dependencies.add('testImplementation',

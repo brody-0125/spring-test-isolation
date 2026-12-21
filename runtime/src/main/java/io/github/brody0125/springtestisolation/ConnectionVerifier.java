@@ -41,13 +41,18 @@ final class ConnectionVerifier implements BeanPostProcessor {
     // Only this helper links Redis types. JDBC checks remain active without those types.
     private static final class Redis {
         static void verify(Object bean, WorkerStore store) {
-            if (bean instanceof RedisConnectionFactory source) store.cacheBackend.verifyConnectionFactory(source, store);
+            if (bean instanceof RedisConnectionFactory source) verifyFactory(source, store);
         }
 
         static void verifyFactories(ConfigurableApplicationContext context, WorkerStore store) {
             for (RedisConnectionFactory source : context.getBeansOfType(RedisConnectionFactory.class).values()) {
-                store.cacheBackend.verifyConnectionFactory(source, store);
+                verifyFactory(source, store);
             }
+        }
+
+        private static void verifyFactory(RedisConnectionFactory source, WorkerStore store) {
+            if (WorkerStore.postgresqlOnly()) throw WorkerStore.unsupportedRedisInPostgresOnly();
+            store.cacheBackend.verifyConnectionFactory(source, store);
         }
     }
 }

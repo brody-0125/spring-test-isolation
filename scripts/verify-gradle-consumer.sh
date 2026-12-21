@@ -46,10 +46,19 @@ def matching_dep(root, group_id, artifact):
     raise AssertionError(f"Missing matching dependency on {group_id}:{artifact}:{version}")
 
 marker = pom(plugin_id, plugin_id + ".gradle.plugin")
+thin_plugin_id = plugin_id + "-postgresql"
+thin_marker = pom(thin_plugin_id, thin_plugin_id + ".gradle.plugin")
 pom(group, "spring-test-isolation-gradle-plugin")
 runtime = pom(group, "spring-test-isolation-runtime")
 pom(group, "spring-test-isolation-descriptor")
 matching_dep(marker, group, "spring-test-isolation-gradle-plugin")
+matching_dep(thin_marker, group, "spring-test-isolation-gradle-plugin")
+assert not marker.findall("m:dependencies/m:dependency/m:exclusions", ns)
+thin_exclusions = thin_marker.findall("m:dependencies/m:dependency/m:exclusions/m:exclusion", ns)
+assert {(e.findtext("m:groupId", namespaces=ns), e.findtext("m:artifactId", namespaces=ns))
+        for e in thin_exclusions} == {
+    ("org.testcontainers", "*"), ("com.mysql", "*"), ("com.oracle.database.jdbc", "*")
+}
 matching_dep(runtime, group, "spring-test-isolation-descriptor")
 PY
 
@@ -62,18 +71,22 @@ docker exec "$container" pg_isready -h 127.0.0.1 -U postgres
 port="$(docker port "$container" 5432/tcp | cut -d: -f2)"
 export STI_FIXTURE_JDBC="jdbc:postgresql://127.0.0.1:$port/postgres"
 cp -R "$root/verification-gradle-consumer" "$tmp/consumer"
-for attempt in 1 2; do
-  "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/consumer" \
-    test --max-workers=2 --configuration-cache --rerun-tasks --console=plain | tee "$tmp/consumer-$attempt.log"
-  marks="$(sed -n 's/^[[:space:]]*STI_FIXTURE /STI_FIXTURE /p' "$tmp/consumer-$attempt.log")"
-  [[ "$(awk '{print $2}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
-  [[ "$(awk '{print $3}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
-  [[ "$(awk '{print $4}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
-  [[ "$(docker exec "$container" psql -U postgres -Atqc \
-    "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
-done
-grep -Fq 'Configuration cache entry reused.' "$tmp/consumer-2.log"
+verify_consumer() {
+  local consumer="$1" log_prefix="$2" attempt marks
+  for attempt in 1 2; do
+    "$root/gradlew" -g "$tmp/$log_prefix-gradle-home" -p "$consumer" \
+      test --max-workers=2 --configuration-cache --rerun-tasks --console=plain | tee "$tmp/$log_prefix-$attempt.log"
+    marks="$(sed -n 's/^[[:space:]]*STI_FIXTURE /STI_FIXTURE /p' "$tmp/$log_prefix-$attempt.log")"
+    [[ "$(awk '{print $2}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
+    [[ "$(awk '{print $3}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
+    [[ "$(awk '{print $4}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
+    [[ "$(docker exec "$container" psql -U postgres -Atqc \
+      "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+  done
+  grep -Fq 'Configuration cache entry reused.' "$tmp/$log_prefix-2.log"
+}
 
+verify_consumer "$tmp/consumer" full
 # Record the consumer's resolved graphs separately from the producer's project dependencies.
 gradle_report=( "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/consumer"
   --no-configuration-cache --console=plain )
@@ -97,3 +110,45 @@ for version in 0.0.0-alpha 9.0.0; do
   fi
   grep -F "does not match declared spring-test-isolation-runtime version $version" "$tmp/mismatch.log"
 done
+
+# Exercise the PostgreSQL-only marker through the actual published POM, not a composite build.
+cp -R "$root/verification-gradle-consumer" "$tmp/postgres-only"
+sed -i "s/spring-test-isolation' version/spring-test-isolation-postgresql' version/" "$tmp/postgres-only/build.gradle"
+verify_consumer "$tmp/postgres-only" postgres-only
+
+thin_report=( "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/postgres-only"
+  --no-configuration-cache --console=plain )
+"${thin_report[@]}" buildEnvironment | tee "$tmp/postgres-only-build-dependencies.txt"
+"${thin_report[@]}" dependencies --configuration testRuntimeClasspath |
+  tee "$tmp/postgres-only-test-dependencies.txt"
+grep -Fq 'io.github.brody-0125:spring-test-isolation-gradle-plugin' "$tmp/postgres-only-build-dependencies.txt"
+grep -Fq 'io.github.brody-0125:spring-test-isolation-runtime' "$tmp/postgres-only-test-dependencies.txt"
+grep -Fq 'org.postgresql:postgresql' "$tmp/postgres-only-test-dependencies.txt"
+if grep -E 'org\.testcontainers:|redis\.clients:|io\.lettuce:|spring-data-redis:|com\.mysql:|com\.oracle\.database\.jdbc:' \
+    "$tmp/postgres-only-build-dependencies.txt" "$tmp/postgres-only-test-dependencies.txt"; then
+  echo "Unexpected optional infrastructure dependency in PostgreSQL-only isolation" >&2
+  exit 1
+fi
+
+if "${thin_report[@]}" -PstiFixtureRedis=true help >"$tmp/postgres-only-rejection.log" 2>&1; then
+  echo "PostgreSQL-only isolation accepted Redis as the cache backend" >&2
+  exit 1
+fi
+grep -Fq 'PostgreSQL-only isolation requires jdbcBackend=postgresql and cacheBackend=none' \
+  "$tmp/postgres-only-rejection.log"
+if "${thin_report[@]}" -PstiFixtureEarlyResolution=true -PstiFixtureExplicitVersion=0.0.0-fixture help \
+    >"$tmp/postgres-only-explicit.log" 2>&1; then
+  echo "PostgreSQL-only isolation accepted a competing explicit runtime dependency" >&2
+  exit 1
+fi
+grep -Fq 'PostgreSQL-only isolation injects its own test runtime' "$tmp/postgres-only-explicit.log"
+if "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/postgres-only" test \
+    --no-configuration-cache --rerun-tasks --console=plain -PstiFixtureRuntimeRedis=true \
+    >"$tmp/postgres-only-runtime-redis.log" 2>&1; then
+  echo "PostgreSQL-only isolation accepted a Redis endpoint from Spring settings" >&2
+  exit 1
+fi
+grep -RFq 'PostgreSQL-only isolation cannot attach Redis' "$tmp/postgres-only/build/test-results/test"
+[[ "$(docker exec "$container" psql -U postgres -Atqc \
+  "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+echo 'PostgreSQL-only Gradle: lean build and worker classpaths, two isolated workers, cleanup and cache reuse'
