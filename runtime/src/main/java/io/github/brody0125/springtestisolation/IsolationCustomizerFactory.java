@@ -47,6 +47,12 @@ public final class IsolationCustomizerFactory implements ContextCustomizerFactor
         if (host == null || host.isBlank()) {
             throw new IllegalStateException("spring.data.redis.host or a host in spring.data.redis.url is required to attach Redis");
         }
+        String legacyHost = env.getProperty("redis.connection.host");
+        String legacyPort = env.getProperty("redis.connection.port");
+        if ((legacyHost != null && !legacyHost.isBlank() && !host.equalsIgnoreCase(legacyHost))
+                || (legacyPort != null && !legacyPort.isBlank() && !port.equals(legacyPort))) {
+            throw new IllegalStateException("Spring Redis and redis.connection.* settings refer to different hosts or ports");
+        }
         overlay.setProperty(InfrastructureDescriptor.REDIS_HOST, host);
         overlay.setProperty(InfrastructureDescriptor.REDIS_PORT, port);
         return overlay;
@@ -76,6 +82,11 @@ public final class IsolationCustomizerFactory implements ContextCustomizerFactor
                 values.put("spring.data.redis.database", store.redisDatabase);
                 values.put("spring.data.redis.username", store.redisUsername());
                 values.put("spring.data.redis.password", store.redisPassword());
+                values.put("redis.connection.host", store.redisHost());
+                values.put("redis.connection.port", store.redisPort());
+                values.put("redis.connection.db", store.redisDatabase);
+                values.put("redis.connection.username", store.redisUsername());
+                values.put("redis.connection.password", store.redisPassword());
             }
             values.put("springtestisolation.namespace", store.namespace);
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("spring-test-isolation", values));

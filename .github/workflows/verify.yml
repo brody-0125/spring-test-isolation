@@ -37,6 +37,9 @@ jobs:
           chmod +x gradlew scripts/*.sh
           ./scripts/verify.sh -Workers 2
 
+      - name: Standalone Jedis workers
+        run: ./gradlew :verification:test --tests example.AlphaTest --tests example.BetaTest -PjedisFixture=true --rerun-tasks --console=plain
+
       - name: Default Gradle JDBC Testcontainers
         run: ./gradlew :verification:jdbcTcTest --max-workers=2 --console=plain
 
