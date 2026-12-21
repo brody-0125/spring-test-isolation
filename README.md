@@ -2,7 +2,11 @@
 
 Gradle plugin and runtime for parallel Spring tests across worker JVMs with **per-worker** storage isolation.
 
-On the development branch, the plugin attaches to PostgreSQL the consumer already runs. Redis attaches only when `spring.data.redis.host` or `spring.data.redis.url` is set. It does not start containers. A Gradle Build Service owns the descriptor used for allocation, poison, and cleanup.
+On the development branch, the Gradle plugin does not start containers. With an ordinary
+`jdbc:postgresql:` URL, workers share a PostgreSQL server you run. With
+[Testcontainers JDBC](#testcontainers-jdbc-jdbctc), the JDBC driver starts a PostgreSQL
+container in each test JVM. Redis attaches only when `spring.data.redis.host` or
+`spring.data.redis.url` is set.
 
 | | |
 |---|---|
@@ -13,7 +17,10 @@ On the development branch, the plugin attaches to PostgreSQL the consumer alread
 ## What it does
 
 - Runs test **classes** in parallel across Gradle workers; keeps classes and methods **sequential** inside each worker.
-- Shares one consumer-started PostgreSQL server per build (and Redis only when `spring.data.redis.host` or `spring.data.redis.url` is set); each worker gets its own database, and a Redis DB index, ACL user, and Pub/Sub namespace when Redis is attached. The Gradle Build Service owns the descriptor used for allocation, poison, and cleanup — not container processes.
+- Gives each worker its own PostgreSQL database. With an external PostgreSQL server, workers
+  share that server, not the database. If Redis is attached, each worker gets a Redis DB index,
+  ACL user, and Pub/Sub namespace. The Gradle Build Service owns the descriptor for allocation,
+  poison, and cleanup, not the container lifecycle.
 - Reuses Spring contexts via TestContext when the same configuration stays open across classes; [spring-test-smart-context](https://github.com/seregamorph/spring-test-smart-context) orders classes and closes contexts after the last class in a configuration group. Suites that apply `@DirtiesContext` on every class (for example `AFTER_CLASS` on a shared base) should not expect context-reuse savings; per-worker storage isolation and class-boundary reset still apply.
 - Clears worker storage between classes (`TRUNCATE` / `FLUSHDB`), runs application `ClassBoundary` hooks, and **poisons** the worker on cleanup or policy failures.
 
@@ -31,27 +38,38 @@ Unsupported: `@Nested` with its own context, `@ContextHierarchy`, Redis Cluster/
 
 ## Released version: 1.1.0
 
-For a Maven Central install of the Gradle plugin and runtime, use the [v1.1.0 quick start](https://github.com/brody-0125/spring-test-isolation/blob/v1.1.0/README.md#quick-start-consumer-project). In that release the Gradle plugin starts shared Testcontainers. The attach-only setup and Maven/Surefire plugin below are unreleased.
+For a Maven Central install of the Gradle plugin and runtime, use the [v1.1.0 quick start](https://github.com/brody-0125/spring-test-isolation/blob/v1.1.0/README.md#quick-start-consumer-project). In that release the Gradle plugin starts shared Testcontainers. The development setup and Maven/Surefire plugin below are unreleased.
 
 ## Development quick start
 
-**Requirements:** JDK 17, Gradle with JUnit Platform (default, including Kotest) or TestNG (`test { useTestNG() }`), and a PostgreSQL server the tests can reach (`spring.datasource.url` / `username` / `password`). Redis is optional until the application enables a Spring Data Redis client. Docker is required only if **you** start those servers with Testcontainers or Compose — the plugin does not start them.
+For Gradle, use JDK 17 or later with JUnit Platform (default, including Kotest) or TestNG
+(`test { useTestNG() }`). Choose how to provide PostgreSQL:
+
+- **Shared server:** Set `spring.datasource.url` to a reachable `jdbc:postgresql:` admin URL and
+  provide `spring.datasource.username` and `spring.datasource.password`. Use Docker only if your
+  own server setup requires it.
+- **Per test JVM:** Use the default Gradle plugin and a PostgreSQL
+  [Testcontainers JDBC URL](#testcontainers-jdbc-jdbctc). This mode requires Docker and
+  `TC_DAEMON=true`. It does not work with the PostgreSQL-only plugin marker.
+
+Redis is optional. The plugin does not provision a Redis server.
 
 ### Maven (Surefire, local verification only)
 
 The Maven plugin is not part of the v1.1.0 release. To try the development version, use the [Maven verification project](verification-maven/pom.xml) and its Docker-backed runner instead of resolving the plugin as `1.1.0` from Maven Central. In a disposable development environment, set a distinct version before running the script:
 
 ```bash
+./gradlew :descriptor:publishToMavenLocal -Pversion=1.2.0-dev
 VERSION=1.2.0-dev ./scripts/verify-maven.sh
 ```
 
-The runner publishes the current runtime and Maven plugin to Maven Local, then tests the fixture against those artifacts. The fixture uses `reuseForks=false`: it checks per-fork storage isolation, not Spring context reuse across classes.
+The first command publishes the shared descriptor. The runner publishes the matching runtime and Maven plugin to Maven Local, then tests the fixture against those artifacts. The fixture uses `reuseForks=false`: it checks per-fork storage isolation, not Spring context reuse across classes.
 
 For the Maven development plugin, set `<extensions>true</extensions>` on the plugin declaration and bind its `configure` goal. It adds the matching runtime as a test dependency when not already declared. Keep exactly one active Surefire `test` execution per opted-in module. To use a named execution, disable `default-test` with `<phase>none</phase>` and bind the replacement to `test`. Set its numeric `forkCount` in that execution. Multiple active Surefire test executions in the same opted-in module are not supported.
 
 For a PostgreSQL-only development consumer, add `<configuration><postgresOnly>true</postgresOnly></configuration>` to that same Maven plugin declaration. The plugin automatically omits Redis, Testcontainers and other database drivers from its injected test runtime dependency. Keep your PostgreSQL driver and use an ordinary `jdbc:postgresql:` URL. Leave this option off for Redis, `jdbc:tc:` or other database backends. Explicit runtime declarations are supported with the default dependency setup.
 
-### Gradle (attach-only, local development)
+### Gradle (local development)
 
 For a PostgreSQL-only suite, use the development plugin ID
 `io.github.brody-0125.spring-test-isolation-postgresql` **instead of** the default ID.
@@ -61,10 +79,10 @@ Testcontainers, or unrelated JDBC drivers. Keep the project's PostgreSQL driver 
 Use the default plugin for Redis, `jdbc:tc:`, other JDBC backends, or suites that import runtime APIs.
 A different dependency path in the same build can still bring in optional libraries.
 
-In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the runtime and Gradle plugin to Maven Local:
+In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the descriptor, runtime, and Gradle plugin to Maven Local:
 
 ```powershell
-./gradlew :runtime:publishToMavenLocal
+./gradlew :descriptor:publishToMavenLocal :runtime:publishToMavenLocal
 ./gradlew -p plugin publishToMavenLocal
 ```
 
@@ -125,7 +143,8 @@ This repository’s `verification/build.gradle` is a full example: it starts Pos
 
 ### Testcontainers JDBC (`jdbc:tc:`)
 
-For PostgreSQL, a `jdbc:tc:postgresql:` URL must include `TC_DAEMON=true`. In each test JVM the runtime
+With the default Gradle plugin, a `jdbc:tc:postgresql:` URL requires Docker and must include
+`TC_DAEMON=true`. In each test JVM the runtime
 opens the Testcontainers admin URL, creates a database on that container, and connects the worker
 directly to the mapped PostgreSQL endpoint. If set, `TC_INITFUNCTION` also runs on the new worker database.
 The JDBC driver does not share its container across JVMs. To share one server across forks, start

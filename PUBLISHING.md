@@ -38,11 +38,12 @@ dependencies {
 ## Local development
 
 ```powershell
-./gradlew :runtime:publishToMavenLocal :maven-plugin:publishToMavenLocal
+./gradlew :descriptor:publishToMavenLocal :runtime:publishToMavenLocal :maven-plugin:publishToMavenLocal
 ./gradlew -p plugin publishToMavenLocal
 ```
 
-Use `mavenLocal()` in the consumer instead of `mavenCentral()` while testing.
+Put `mavenLocal()` before `mavenCentral()` in the consumer's plugin and dependency repositories.
+The runtime depends on the descriptor at the same version.
 
 ## One-time publisher setup
 
