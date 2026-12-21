@@ -43,12 +43,19 @@
                     <required>false</required>
                     <editable>true</editable>
                 </parameter>
+                <parameter>
+                    <name>postgresOnly</name>
+                    <type>boolean</type>
+                    <required>false</required>
+                    <editable>true</editable>
+                </parameter>
             </parameters>
             <configuration>
                 <project implementation="org.apache.maven.project.MavenProject" default-value="${project}"/>
                 <jdbcBackend implementation="java.lang.String" default-value="postgresql">${springtestisolation.jdbcBackend}</jdbcBackend>
                 <cacheBackend implementation="java.lang.String" default-value="redis">${springtestisolation.cacheBackend}</cacheBackend>
                 <maxCacheSlots implementation="int" default-value="255">${springtestisolation.maxCacheSlots}</maxCacheSlots>
+                <postgresOnly implementation="boolean" default-value="false"/>
             </configuration>
         </mojo>
     </mojos>

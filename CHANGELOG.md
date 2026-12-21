@@ -9,15 +9,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- The PostgreSQL-only Gradle plugin marker omits provisioning libraries from the build classpath and injects a lean test runtime without Redis, Testcontainers, or JDBC drivers. The consumer supplies its PostgreSQL driver.
+
+- Maven PostgreSQL-only consumers can opt into a smaller test runtime graph in the isolation plugin declaration without adding a separate runtime dependency.
+
 - The Gradle plugin adds its matching isolation runtime to the default Java test runtime classpath. An explicit test dependency is still needed to import isolation APIs.
 
-- Per-worker JDBC databases when attaching to consumer `jdbc:tc:` URLs (PostgreSQL, MySQL, Oracle): `TC_DAEMON=true` required; `TC_INITFUNCTION` runs on each worker database after create. Verification fixture: `:verification:jdbcTcTest` (also `-PjdbcBackend=mysql` / `oracle`).
+- PostgreSQL Testcontainers JDBC workers now use the ordinary JDBC endpoint of their admin container, with a separate catalog and per-worker `TC_INITFUNCTION`. `TC_DAEMON=true` keeps the container alive inside each JVM; it does not share the container across forks.
 
 - An opted-in Maven module can use the default Surefire test execution or a single active named test execution. The plugin preserves execution-specific fork settings and adds its matching runtime only to the test classpath when not already declared.
 
 - Maven plugin `spring-test-isolation-maven-plugin` with `configure` goal: writes a build-owned worker descriptor, maps each Surefire `forkCount` JVM to a worker slot, and forces sequential JUnit execution inside a fork. Does not start PostgreSQL or Redis. See `verification-maven/` and `scripts/verify-maven.*`.
 
 ### Changed
+
+- The Maven build extension no longer resolves the worker runtime or its database and cache dependencies in the build realm. The configured Surefire test classpath is unchanged.
 
 - **BREAKING:** The Gradle plugin no longer starts PostgreSQL or Redis. It attaches to consumer `spring.datasource.url` / `username` / `password` (required) and to Redis only when `spring.data.redis.host` or `spring.data.redis.url` is set. `redis.connection.*` does not attach Redis. Image override DSL (`postgresImage`, `mysqlImage`, `oracleImage`, `redisImage`, `redisLogicalDatabases`) is ignored. 1.1.x remains the line that starts containers.
 

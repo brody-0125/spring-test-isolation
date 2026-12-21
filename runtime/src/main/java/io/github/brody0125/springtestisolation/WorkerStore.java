@@ -61,7 +61,15 @@ public final class WorkerStore implements AutoCloseable {
             throw new IllegalStateException(
                     "spring.datasource.url is required; spring-test-isolation attaches to consumer JDBC and does not start a database");
         }
-        JdbcWorkerUrls.validateAdminUrl(descriptor.getProperty(InfrastructureDescriptor.JDBC_URL));
+        String adminUrl = descriptor.getProperty(InfrastructureDescriptor.JDBC_URL);
+        if (postgresqlOnly()) {
+            if (!adminUrl.startsWith("jdbc:postgresql:"))
+                throw new IllegalStateException("PostgreSQL-only isolation requires a plain jdbc:postgresql: URL");
+            if (!InfrastructureDescriptor.NONE_CACHE_BACKEND.equals(descriptor.getProperty(InfrastructureDescriptor.CACHE_BACKEND))
+                    || !blank(descriptor.getProperty(InfrastructureDescriptor.REDIS_HOST)))
+                throw unsupportedRedisInPostgresOnly();
+        }
+        JdbcWorkerUrls.validateAdminUrl(adminUrl);
         jdbcBackend = JdbcWorkerBackends.resolve(descriptor);
         cacheBackend = CacheWorkerBackends.resolve(descriptor);
         int slot = 0;
@@ -84,6 +92,12 @@ public final class WorkerStore implements AutoCloseable {
         System.out.println("PTK allocated worker=" + System.getProperty("org.gradle.test.worker") + " namespace=" + namespace
                 + " run=" + descriptor.getProperty(InfrastructureDescriptor.RUN_ID) + " task=" + System.getProperty("springtestisolation.task", "standalone")
                 + " pid=" + ProcessHandle.current().pid());
+    }
+    static boolean postgresqlOnly() {
+        return Boolean.getBoolean("springtestisolation.postgresqlOnly");
+    }
+    static IllegalStateException unsupportedRedisInPostgresOnly() {
+        return new IllegalStateException("PostgreSQL-only isolation cannot attach Redis; use the default plugin");
     }
     public String username() {
         return workerUsername != null ? workerUsername : descriptor.getProperty(InfrastructureDescriptor.JDBC_USER);

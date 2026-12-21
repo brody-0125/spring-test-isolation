@@ -31,7 +31,7 @@ for element, expected in {"groupId": "io.github.brody-0125", "artifactId": artif
     assert descriptor.findtext(element) == expected, f"Unexpected packaged plugin {element}"
 assert goal.findtext("description", "").strip(), "Missing configure goal description"
 assert goal.findtext("instantiationStrategy") == "per-lookup", "Unexpected configure instantiation strategy"
-expected_parameters = {"project", "jdbcBackend", "cacheBackend", "maxCacheSlots"}
+expected_parameters = {"project", "jdbcBackend", "cacheBackend", "maxCacheSlots", "postgresOnly"}
 parameters = {p.findtext("name") for p in goal.findall("./parameters/parameter")}
 assert parameters == expected_parameters, f"Unexpected packaged configure parameters: {parameters}"
 assert goal.find("./configuration/project").get("default-value") == "${project}"
@@ -78,6 +78,34 @@ mapfile -t after < <(find "$worker_dir" -mindepth 2 -maxdepth 2 -name connection
 test "${#after[@]}" -eq 2
 test -f "$(dirname "${initial[0]}")/slot-1"
 echo "Unclean Maven rerun used a fresh worker descriptor directory"
+
+# Report project test dependencies separately from the Maven extension realm.
+echo "Maven consumer project test dependencies"
+mvn -B -V -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" \
+    org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree \
+    -Dscope=test -Dverbose=true | tee "$stage/maven-test-dependencies.txt"
+grep -Fq "io.github.brody-0125:spring-test-isolation-runtime:jar:$version:test" \
+    "$stage/maven-test-dependencies.txt"
+mvn -B -X -f "$stage/consumer/pom.xml" "-Dmaven.repo.local=$repo" validate \
+    >"$stage/maven-realm-debug.log" 2>&1
+echo "Maven build extension realm"
+awk '
+  /Populating class realm / {
+    active = index($0, "extension>io.github.brody-0125:spring-test-isolation-maven-plugin:") > 0
+    if (active) print
+    next
+  }
+  active && /Included:/ { print }
+' "$stage/maven-realm-debug.log" | tee "$stage/maven-extension-dependencies.txt"
+grep -Fq "extension>io.github.brody-0125:spring-test-isolation-maven-plugin:$version" \
+    "$stage/maven-extension-dependencies.txt"
+grep -Fq "Included: io.github.brody-0125:spring-test-isolation-descriptor:jar:$version" \
+    "$stage/maven-extension-dependencies.txt"
+if grep -Eq 'Included: (io.github.brody-0125:spring-test-isolation-runtime:|redis.clients:|org.testcontainers:|org.springframework.data:spring-data-redis:|org.postgresql:)' \
+    "$stage/maven-extension-dependencies.txt"; then
+    echo "The Maven build extension unexpectedly resolved a worker dependency" >&2
+    exit 1
+fi
 
 # An existing consumer can still declare the matching test runtime explicitly.
 cp -R "$root/verification-maven-baseline" "$stage/explicit"
@@ -214,3 +242,44 @@ for attempt in 1 2; do
     "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
   echo "PostgreSQL attempt $attempt: two Maven fork PIDs, two databases, no databases left"
 done
+
+
+# Verify an ordinary consumer opting in through only its existing plugin declaration.
+cp -R "$root/verification-maven-baseline" "$stage/postgres-only"
+cp "$root/verification-gradle-consumer/src/test/java/example/IsolationTest.java" \
+    "$stage/postgres-only/src/test/java/example/"
+python3 - "$stage/postgres-only/pom.xml" <<'PY_POSTGRES_ONLY'
+import sys
+from xml.etree import ElementTree as ET
+
+ns = "http://maven.apache.org/POM/4.0.0"
+ET.register_namespace("", ns)
+pom = ET.parse(sys.argv[1])
+plugin = next(p for p in pom.findall(f"./{{{ns}}}build/{{{ns}}}plugins/{{{ns}}}plugin")
+              if p.findtext(f"{{{ns}}}artifactId") == "spring-test-isolation-maven-plugin")
+configuration = ET.SubElement(plugin, f"{{{ns}}}configuration")
+ET.SubElement(configuration, f"{{{ns}}}postgresOnly").text = "true"
+pom.write(sys.argv[1], encoding="UTF-8", xml_declaration=True)
+PY_POSTGRES_ONLY
+pg_only=(mvn -B -V -f "$stage/postgres-only/pom.xml" "-Dmaven.repo.local=$repo" -Ppostgres-smoke)
+"${pg_only[@]}" org.apache.maven.plugins:maven-dependency-plugin:3.8.1:tree \
+    -Dscope=test "-DoutputFile=$stage/postgres-only-dependencies.txt"
+cat "$stage/postgres-only-dependencies.txt"
+grep -Fq 'org.postgresql:postgresql:jar:' "$stage/postgres-only-dependencies.txt"
+grep -Fq "io.github.brody-0125:spring-test-isolation-runtime:jar:$version:test" "$stage/postgres-only-dependencies.txt"
+if grep -Eq 'org.testcontainers:|redis.clients:|io.lettuce:|org.springframework.data:spring-data-redis:|com.mysql:|com.oracle.database.jdbc:' \
+    "$stage/postgres-only-dependencies.txt"; then
+    echo "PostgreSQL-only fixture resolved optional infrastructure" >&2
+    exit 1
+fi
+"${pg_only[@]}" -Dtest=FirstIsolationTest,SecondIsolationTest -Dspringtestisolation.maxCacheSlots=2 \
+    "-Dspring.datasource.url=jdbc:postgresql://127.0.0.1:$port/postgres" \
+    -Dspring.datasource.username=postgres -Dspring.datasource.password=fixture \
+    test | tee "$stage/postgres-only.log"
+pg_only_marks="$(sed -n 's/^[[:space:]]*STI_FIXTURE /STI_FIXTURE /p' "$stage/postgres-only.log")"
+for column in 2 3 4; do
+  [[ "$(awk -v field="$column" '{print $field}' <<< "$pg_only_marks" | sort -u | wc -l)" -eq 2 ]]
+done
+[[ "$(docker exec "$container" psql -U postgres -Atqc \
+  "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+echo "PostgreSQL-only Maven: two isolated forks, no optional infrastructure dependencies or database leaks"

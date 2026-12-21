@@ -30,6 +30,8 @@ public final class IsolationCustomizerFactory implements ContextCustomizerFactor
             overlay.setProperty(InfrastructureDescriptor.CACHE_BACKEND, InfrastructureDescriptor.NONE_CACHE_BACKEND);
             return overlay;
         }
+        if (WorkerStore.postgresqlOnly()) throw WorkerStore.unsupportedRedisInPostgresOnly();
+        ConnectionVerifier.requireRedisSupport();
         overlay.setProperty(InfrastructureDescriptor.CACHE_BACKEND, InfrastructureDescriptor.DEFAULT_CACHE_BACKEND);
         String host;
         String port;

@@ -1,14 +1,19 @@
 package io.github.brody0125.springtestisolation.jdbc;
 
 import org.testcontainers.jdbc.ConnectionUrl;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /** Admin and worker JDBC URL helpers for attach mode, including Testcontainers {@code jdbc:tc:} URLs. */
 public final class JdbcWorkerUrls {
     private JdbcWorkerUrls() {}
 
     public static boolean isTestcontainersJdbc(String url) {
-        return url != null && ConnectionUrl.accepts(url);
+        // Testcontainers 2.0.5 recognizes this exact prefix. Plain JDBC must not load its parser.
+        return url != null && url.startsWith("jdbc:tc:");
     }
 
     public static void validateAdminUrl(String adminUrl) {
@@ -16,7 +21,7 @@ public final class JdbcWorkerUrls {
         ConnectionUrl parsed = ConnectionUrl.newInstance(adminUrl);
         if (!parsed.isInDaemonMode()) {
             throw new IllegalStateException(
-                    "jdbc:tc URLs require TC_DAEMON=true so all workers attach to one container; "
+                    "jdbc:tc URLs require TC_DAEMON=true to keep the admin container alive between connections; "
                             + "without daemon mode each connection starts a new container and breaks per-worker databases");
         }
     }
@@ -40,6 +45,21 @@ public final class JdbcWorkerUrls {
         int protocol = adminUrl.indexOf("://");
         int query = adminUrl.indexOf('?', protocol);
         return adminUrl.substring(0, protocol + 3) + updatedHostString + (query < 0 ? "" : adminUrl.substring(query));
+    }
+
+    // Credentials travel as JDBC properties, never in the worker URL or a guard diagnostic.
+    static String withoutCredentials(String url) {
+        int query = url.indexOf('?');
+        if (query < 0) return url;
+        String options = Arrays.stream(url.substring(query + 1).split("&"))
+                .filter(option -> {
+                    int separator = option.indexOf('=');
+                    String key = URLDecoder.decode(separator < 0 ? option : option.substring(0, separator),
+                            StandardCharsets.UTF_8);
+                    return !"user".equalsIgnoreCase(key) && !"password".equalsIgnoreCase(key);
+                })
+                .collect(Collectors.joining("&"));
+        return url.substring(0, query) + (options.isEmpty() ? "" : "?" + options);
     }
 
     static String replaceLastSegment(String hostString, String previousName, String databaseName) {

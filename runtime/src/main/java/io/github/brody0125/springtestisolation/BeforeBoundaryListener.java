@@ -4,7 +4,6 @@ import org.springframework.core.annotation.AnnotationUtils;
 import org.springframework.test.context.*;
 import org.springframework.test.context.support.AbstractTestExecutionListener;
 import org.springframework.context.ConfigurableApplicationContext;
-import org.springframework.data.redis.connection.RedisConnectionFactory;
 import javax.sql.DataSource;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Modifier;
@@ -52,9 +51,7 @@ public final class BeforeBoundaryListener extends AbstractTestExecutionListener 
         var ctx = (ConfigurableApplicationContext) test.getApplicationContext();
         WorkerStore store = WorkerStore.get();
         for (DataSource source : ctx.getBeansOfType(DataSource.class).values()) ConnectionVerifier.verify(source, store);
-        for (RedisConnectionFactory source : ctx.getBeansOfType(RedisConnectionFactory.class).values()) {
-            ConnectionVerifier.verify(source, store);
-        }
+        ConnectionVerifier.verifyRedisFactories(ctx, store);
     }
     @Override public void beforeTestClass(TestContext test) throws Exception {
         WorkerStore.healthy();

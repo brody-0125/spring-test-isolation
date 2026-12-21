@@ -13,6 +13,12 @@ abstract class JdbcTcIsolationScenario {
     @Autowired WorkerStore store;
 
     @Test void initFunctionRanOnWorkerDatabaseAndHidesRowsFromOtherWorkers() {
+        if (store.jdbcUrl.startsWith("jdbc:postgresql:")) {
+            assertEquals(store.database, jdbc.queryForObject("SELECT current_database()", String.class));
+            assertEquals("fixture_role", jdbc.queryForObject("SELECT current_user", String.class));
+            assertTrue(store.jdbcUrl.contains("sslmode=disable"));
+            assertFalse(store.jdbcUrl.contains("fixture_password"));
+        }
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM tc_init_marker", Integer.class));
         jdbc.update("INSERT INTO tc_init_marker VALUES (1, ?)", store.namespace);
         assertEquals(store.namespace, jdbc.queryForObject("SELECT worker FROM tc_init_marker WHERE id = 1", String.class));

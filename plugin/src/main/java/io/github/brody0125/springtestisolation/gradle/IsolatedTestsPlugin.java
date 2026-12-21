@@ -96,6 +96,9 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
         }
     }
     static void addDefaultTestRuntime(Project project) {
+        addDefaultTestRuntime(project, false);
+    }
+    private static void addDefaultTestRuntime(Project project, boolean postgresOnly) {
         String group = InfrastructureVersions.PUBLICATION_GROUP;
         String version = InfrastructureVersions.PUBLICATION_VERSION;
         String artifact = "spring-test-isolation-runtime";
@@ -103,7 +106,15 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
         var implementation = configurations.getByName(JavaPlugin.TEST_IMPLEMENTATION_CONFIGURATION_NAME);
         var runtimeOnly = configurations.getByName(JavaPlugin.TEST_RUNTIME_ONLY_CONFIGURATION_NAME);
         String coordinates = group + ":" + artifact + ":" + version;
-        var defaultRuntime = project.getDependencies().create(coordinates);
+        var defaultRuntime = (ExternalModuleDependency) project.getDependencies().create(coordinates);
+        if (postgresOnly) {
+            // Exclude only this plugin's edge; consumer-owned dependencies remain intact.
+            for (String optionalGroup : List.of("org.testcontainers", "redis.clients", "io.lettuce",
+                    "com.mysql", "com.oracle.database.jdbc", "org.postgresql")) {
+                defaultRuntime.exclude(Map.of("group", optionalGroup));
+            }
+            defaultRuntime.exclude(Map.of("group", "org.springframework.data", "module", "spring-data-redis"));
+        }
         project.getDependencies().getConstraints().add(runtimeOnly.getName(), coordinates,
                 constraint -> constraint.version(v -> v.strictly(version)));
         runtimeOnly.withDependencies(dependencies -> {
@@ -114,9 +125,11 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
             for (var dependency : declared) {
                 if (!group.equals(dependency.getGroup())) continue;
                 if (dependency instanceof ProjectDependency local && ":runtime".equals(local.getPath())) {
+                    rejectExplicitRuntimeInPostgresOnly(postgresOnly);
                     localRuntime = true;
                 }
                 if (dependency instanceof ExternalModuleDependency external && artifact.equals(external.getName())) {
+                    rejectExplicitRuntimeInPostgresOnly(postgresOnly);
                     var constraint = external.getVersionConstraint();
                     for (String requested : List.of(constraint.getRequiredVersion(),
                             constraint.getStrictVersion(), constraint.getPreferredVersion())) {
@@ -131,13 +144,26 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
             if (!localRuntime && !matchingRuntime) dependencies.add(defaultRuntime);
         });
     }
+    private static void rejectExplicitRuntimeInPostgresOnly(boolean postgresOnly) {
+        if (postgresOnly)
+            throw new GradleException("PostgreSQL-only isolation injects its own test runtime; "
+                    + "remove the explicit spring-test-isolation-runtime dependency or use the default plugin");
+    }
+    protected boolean postgresOnly() { return false; }
+
     @Override public void apply(Project project) {
+        boolean postgresOnly = postgresOnly();
         Options options = project.getExtensions().create("isolatedTests", Options.class);
         options.getWorkers().convention(2);
         options.getJdbcBackend().convention(InfrastructureDescriptor.DEFAULT_JDBC_BACKEND);
-        options.getCacheBackend().convention(InfrastructureDescriptor.DEFAULT_CACHE_BACKEND);
+        options.getCacheBackend().convention(postgresOnly
+                ? InfrastructureDescriptor.NONE_CACHE_BACKEND : InfrastructureDescriptor.DEFAULT_CACHE_BACKEND);
+        // Only Redis-capable projects use the existing shared allocator. The PostgreSQL-only
+        // service never allocates Redis slots and cannot replace the default service's parameters.
+        String serviceName = postgresOnly
+                ? "spring-test-isolation-postgresql-only" : "spring-test-isolation-containers";
         Provider<Containers> service = project.getGradle().getSharedServices()
-                .registerIfAbsent("spring-test-isolation-containers", Containers.class, spec -> {
+                .registerIfAbsent(serviceName, Containers.class, spec -> {
                     spec.getParameters().getJdbcBackend().set(options.getJdbcBackend());
                     spec.getParameters().getCacheBackend().set(options.getCacheBackend());
                     spec.getParameters().getMaxCacheSlots().set(options.getMaxCacheSlots());
@@ -145,19 +171,29 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
         project.getTasks().withType(Test.class).configureEach(test -> {
             test.useJUnitPlatform();
             test.systemProperty("springtestisolation.task", test.getPath());
+            if (postgresOnly) test.systemProperty("springtestisolation.postgresqlOnly", "true");
             test.usesService(service);
             test.getJvmArgumentProviders().add(new ConnectionArguments(service));
             applyFramework(test);
             test.setForkEvery(0);
             test.doFirst(new ValidateSettings());
         });
-        project.getPlugins().withType(JavaPlugin.class, ignored -> addDefaultTestRuntime(project));
+        project.getPlugins().withType(JavaPlugin.class, ignored -> addDefaultTestRuntime(project, postgresOnly));
         project.afterEvaluate(p -> {
             int workers = options.getWorkers().get();
             if (workers < 1 || workers > 255) throw new GradleException("workers must be between 1 and 255");
             try {
-                InfrastructureProviders.jdbc(options.getJdbcBackend().get());
-                InfrastructureProviders.cache(options.getCacheBackend().get());
+                if (postgresOnly) {
+                    if (!InfrastructureDescriptor.DEFAULT_JDBC_BACKEND.equals(options.getJdbcBackend().get())
+                            || !InfrastructureDescriptor.NONE_CACHE_BACKEND.equals(options.getCacheBackend().get())) {
+                        throw new IllegalArgumentException(
+                                "PostgreSQL-only isolation requires jdbcBackend=postgresql and cacheBackend=none; "
+                                        + "use the default plugin for other backends");
+                    }
+                } else {
+                    InfrastructureProviders.jdbc(options.getJdbcBackend().get());
+                    InfrastructureProviders.cache(options.getCacheBackend().get());
+                }
                 validateSlots(options.getMaxCacheSlots().getOrNull());
             } catch (IllegalArgumentException e) {
                 throw new GradleException(e.getMessage(), e);

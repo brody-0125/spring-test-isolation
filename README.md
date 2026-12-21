@@ -49,7 +49,17 @@ The runner publishes the current runtime and Maven plugin to Maven Local, then t
 
 For the Maven development plugin, set `<extensions>true</extensions>` on the plugin declaration and bind its `configure` goal. It adds the matching runtime as a test dependency when not already declared. Keep exactly one active Surefire `test` execution per opted-in module. To use a named execution, disable `default-test` with `<phase>none</phase>` and bind the replacement to `test`. Set its numeric `forkCount` in that execution. Multiple active Surefire test executions in the same opted-in module are not supported.
 
+For a PostgreSQL-only development consumer, add `<configuration><postgresOnly>true</postgresOnly></configuration>` to that same Maven plugin declaration. The plugin automatically omits Redis, Testcontainers and other database drivers from its injected test runtime dependency. Keep your PostgreSQL driver and use an ordinary `jdbc:postgresql:` URL. Leave this option off for Redis, `jdbc:tc:` or other database backends. Explicit runtime declarations are supported with the default dependency setup.
+
 ### Gradle (attach-only, local development)
+
+For a PostgreSQL-only suite, use the development plugin ID
+`io.github.brody-0125.spring-test-isolation-postgresql` **instead of** the default ID.
+One plugin declaration adds isolation to the Java test runtime without bringing in Redis,
+Testcontainers, or unrelated JDBC drivers. Keep the project's PostgreSQL driver and use a plain
+`jdbc:postgresql:` URL. Do not declare the isolation runtime separately with this marker.
+Use the default plugin for Redis, `jdbc:tc:`, other JDBC backends, or suites that import runtime APIs.
+A different dependency path in the same build can still bring in optional libraries.
 
 In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the runtime and Gradle plugin to Maven Local:
 
@@ -115,9 +125,16 @@ This repository’s `verification/build.gradle` is a full example: it starts Pos
 
 ### Testcontainers JDBC (`jdbc:tc:`)
 
-When `spring.datasource.url` uses Testcontainers JDBC (`jdbc:tc:…`), the runtime treats it as admin access to one shared container, creates a **per-worker** database (PostgreSQL/MySQL) or schema user (Oracle), and rewrites `spring.datasource.url` to that worker target. Set `TC_DAEMON=true` so every worker shares the same container. If the URL declares `TC_INITFUNCTION`, that function runs on **each** worker database after it is created (not only on the catalog in the consumer URL). Non-daemon `jdbc:tc` URLs fail fast because each connection would start a separate container.
+For PostgreSQL, a `jdbc:tc:postgresql:` URL must include `TC_DAEMON=true`. In each test JVM the runtime
+opens the Testcontainers admin URL, creates a database on that container, and connects the worker
+directly to the mapped PostgreSQL endpoint. If set, `TC_INITFUNCTION` also runs on the new worker database.
+The JDBC driver does not share its container across JVMs. To share one server across forks, start
+PostgreSQL outside the test JVMs and pass a plain `jdbc:postgresql:` admin URL.
+Set non-default container credentials with the PostgreSQL provider's `user` and `password` URL parameters.
 
-Evidence: `./gradlew :verification:jdbcTcTest` (PostgreSQL default; `-PjdbcBackend=mysql` or `oracle` for other JDBC backends).
+Verification: `./gradlew :verification:jdbcTcTest`. The PostgreSQL integration test does not cover
+Testcontainers JDBC for other database backends.
+
 
 ## Application responsibilities
 

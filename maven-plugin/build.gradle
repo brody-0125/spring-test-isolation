@@ -18,7 +18,8 @@ tasks.named('processResources') {
 }
 
 dependencies {
-    implementation project(':runtime')
+    // The build realm writes descriptors; the lifecycle participant wires the worker runtime into tests.
+    implementation project(':descriptor')
     def mavenVersion = '3.9.9'
     compileOnly "org.apache.maven:maven-plugin-api:$mavenVersion"
     compileOnly "org.apache.maven:maven-core:$mavenVersion"

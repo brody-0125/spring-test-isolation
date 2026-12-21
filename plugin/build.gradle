@@ -77,6 +77,32 @@ gradlePlugin {
             displayName = 'Spring Test Isolation'
             description = 'Run Spring tests across Gradle workers with isolated worker storage, attaching to consumer JDBC and optional Redis.'
         }
+        postgresOnly {
+            id = 'io.github.brody-0125.spring-test-isolation-postgresql'
+            implementationClass = 'io.github.brody0125.springtestisolation.gradle.PostgreSqlOnlyPlugin'
+            displayName = 'Spring Test Isolation for PostgreSQL'
+            description = 'Run Spring tests against external PostgreSQL without optional infrastructure dependencies.'
+        }
+    }
+}
+
+// The plugin marker is resolved before the plugin DSL runs. Narrow the marker's edge
+// instead of changing the full plugin artifact or excluding consumer dependencies.
+// Gradle creates the marker and registers its dependency XML action after evaluation.
+afterEvaluate {
+    publishing.publications.named('postgresOnlyPluginMarkerMaven', MavenPublication) {
+        pom.withXml {
+            def root = asElement()
+            def document = root.ownerDocument
+            def dependencies = root.getElementsByTagName('dependency')
+            assert dependencies.length == 1 : 'Expected one implementation dependency in the PostgreSQL marker'
+            def exclusions = dependencies.item(0).appendChild(document.createElement('exclusions'))
+            ['org.testcontainers', 'com.mysql', 'com.oracle.database.jdbc'].each { groupId ->
+                def exclusion = exclusions.appendChild(document.createElement('exclusion'))
+                exclusion.appendChild(document.createElement('groupId')).textContent = groupId
+                exclusion.appendChild(document.createElement('artifactId')).textContent = '*'
+            }
+        }
     }
 }
 

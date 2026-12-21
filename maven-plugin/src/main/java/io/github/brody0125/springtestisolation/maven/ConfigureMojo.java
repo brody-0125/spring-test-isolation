@@ -16,6 +16,7 @@ import java.util.UUID;
 
 @Mojo(name = "configure", defaultPhase = LifecyclePhase.PROCESS_TEST_RESOURCES, threadSafe = true)
 public class ConfigureMojo extends AbstractMojo {
+    static final String POSTGRES_ONLY = "springtestisolation.maven.postgresOnly";
     private static final String RUN_DIRECTORY = "springtestisolation.maven.runDirectory";
     @Parameter(defaultValue = "${project}", readonly = true, required = true)
     private MavenProject project;
@@ -29,8 +30,17 @@ public class ConfigureMojo extends AbstractMojo {
     @Parameter(property = "springtestisolation.maxCacheSlots", defaultValue = "255")
     private int maxCacheSlots;
 
+    @Parameter(defaultValue = "false")
+    private boolean postgresOnly;
+
     @Override
     public void execute() throws MojoExecutionException {
+        if (postgresOnly != Boolean.TRUE.equals(project.getContextValue(POSTGRES_ONLY))) {
+            throw new MojoExecutionException("Set postgresOnly in the plugin configuration, not in an individual execution");
+        }
+        if (postgresOnly && !InfrastructureDescriptor.DEFAULT_JDBC_BACKEND.equals(jdbcBackend)) {
+            throw new MojoExecutionException("postgresOnly requires the postgresql JDBC backend");
+        }
         Plugin surefire = SurefireIsolation.requireSurefire(project);
         int forks = SurefireIsolation.parseForkCount(SurefireIsolation.requireTestExecution(surefire));
         if (forks > maxCacheSlots) {
