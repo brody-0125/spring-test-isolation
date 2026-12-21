@@ -4,8 +4,16 @@ root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 container=
 cleanup() {
-  if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null || true; fi
-  rm -rf "$tmp"
+  local result=$? home
+  # Gradle daemons can still write into the fixture caches after the client exits.
+  for home in "$tmp/full-gradle-home" "$tmp/postgres-only-gradle-home" "$tmp/consumer-gradle-home"; do
+    if [[ -d "$home/daemon" ]]; then
+      "$root/gradlew" -g "$home" --stop >/dev/null || result=1
+    fi
+  done
+  if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null || result=1; fi
+  rm -rf "$tmp" || result=1
+  exit "$result"
 }
 trap cleanup EXIT
 
