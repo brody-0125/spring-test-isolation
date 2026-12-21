@@ -41,6 +41,7 @@ jobs:
         run: ./gradlew :verification:jdbcTcTest --max-workers=2 --console=plain
 
       - name: Standalone Gradle consumers
+        if: ${{ !cancelled() }}
         run: bash scripts/verify-gradle-consumer.sh
 
   config-cache:
