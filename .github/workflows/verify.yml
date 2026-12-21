@@ -72,3 +72,14 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Exercise published-format Maven plugin in an actual Surefire fork
         run: bash scripts/verify-maven-baseline.sh
+
+      - name: Exercise the local Maven helper in a fresh repository
+        run: |
+          set -euo pipefail
+          repo="$(mktemp -d)"
+          trap 'rm -rf "$repo"' EXIT
+          MAVEN_REPO_LOCAL="$repo" VERSION="0.0.0-helper-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            bash scripts/verify-maven.sh
+          log=build/evidence/verify-maven/mvn-test.log
+          grep -F 'MAVEN_EVIDENCE class=A' "$log"
+          grep -F 'MAVEN_EVIDENCE class=B' "$log"
