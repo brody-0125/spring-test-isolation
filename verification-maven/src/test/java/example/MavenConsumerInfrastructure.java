@@ -5,16 +5,16 @@ import org.springframework.boot.test.util.TestPropertyValues;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @Testcontainers
 abstract class MavenConsumerInfrastructure {
     @Container
-    static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:16.9-alpine");
+    static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:16.9-alpine");
 
     static class PostgresInitializer implements ApplicationContextInitializer<ConfigurableApplicationContext> {
         @Override
