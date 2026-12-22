@@ -169,7 +169,7 @@ Implement a `ClassBoundary` bean when you have background work or local state:
 
 Default hook timeout: 10s (`springtestisolation.boundaryTimeoutMillis`). Timeouts poison the worker.
 
-Use `WorkerStore.channel(name)` and `WorkerStore.channelPattern(pattern)` for Pub/Sub. The runtime verifies **JDBC** and **Lettuce** standalone beans; check other clients yourself.
+Use `WorkerStore.channel(name)` and `WorkerStore.channelPattern(pattern)` for Pub/Sub. The runtime verifies **JDBC** beans and Spring Data Redis standalone **Lettuce** and **Jedis** connection factories when Redis is explicitly attached. Check other clients yourself.
 
 Keep `@DirtiesContext` when hooks cannot undo context mutations.
 
