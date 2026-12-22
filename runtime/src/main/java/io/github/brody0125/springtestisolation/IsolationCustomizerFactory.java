@@ -4,6 +4,7 @@ import org.springframework.test.context.*;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.MapPropertySource;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.util.*;
 
 public final class IsolationCustomizerFactory implements ContextCustomizerFactory {
@@ -58,6 +59,36 @@ public final class IsolationCustomizerFactory implements ContextCustomizerFactor
         return overlay;
     }
 
+    static Map<String, Object> redisWorkerProperties(Environment env, String host, int port, int database,
+                                                      String username, String password) {
+        Map<String, Object> values = new HashMap<>();
+        values.put("spring.data.redis.host", host);
+        values.put("spring.data.redis.port", port);
+        values.put("spring.data.redis.database", database);
+        values.put("spring.data.redis.username", username);
+        values.put("spring.data.redis.password", password);
+        values.put("redis.connection.host", host);
+        values.put("redis.connection.port", port);
+        values.put("redis.connection.db", database);
+        values.put("redis.connection.username", username);
+        values.put("redis.connection.password", password);
+        String originalUrl = env.getProperty("spring.data.redis.url");
+        if (originalUrl != null && !originalUrl.isBlank()) {
+            URI original = URI.create(originalUrl);
+            try {
+                // Boot gives the URL precedence; keep its transport and options but use the worker DB and ACL account.
+                URI worker = new URI(original.getScheme(), username + ":" + password, host, port,
+                        "/" + database, null, null);
+                String query = original.getRawQuery() == null ? "" : "?" + original.getRawQuery();
+                String fragment = original.getRawFragment() == null ? "" : "#" + original.getRawFragment();
+                values.put("spring.data.redis.url", worker.toASCIIString() + query + fragment);
+            } catch (URISyntaxException e) {
+                throw new IllegalStateException("Cannot construct worker Redis URL");
+            }
+        }
+        return values;
+    }
+
     static final class IsolationCustomizer implements ContextCustomizer {
         @Override public void customizeContext(org.springframework.context.ConfigurableApplicationContext context,
                                                MergedContextConfiguration merged) {
@@ -77,16 +108,8 @@ public final class IsolationCustomizerFactory implements ContextCustomizerFactor
             values.put("spring.datasource.hikari.maximum-pool-size", 3);
             values.put("spring.datasource.hikari.minimum-idle", 0);
             if (!InfrastructureDescriptor.NONE_CACHE_BACKEND.equals(store.cacheBackend.id())) {
-                values.put("spring.data.redis.host", store.redisHost());
-                values.put("spring.data.redis.port", store.redisPort());
-                values.put("spring.data.redis.database", store.redisDatabase);
-                values.put("spring.data.redis.username", store.redisUsername());
-                values.put("spring.data.redis.password", store.redisPassword());
-                values.put("redis.connection.host", store.redisHost());
-                values.put("redis.connection.port", store.redisPort());
-                values.put("redis.connection.db", store.redisDatabase);
-                values.put("redis.connection.username", store.redisUsername());
-                values.put("redis.connection.password", store.redisPassword());
+                values.putAll(redisWorkerProperties(context.getEnvironment(), store.redisHost(), store.redisPort(),
+                        store.redisDatabase, store.redisUsername(), store.redisPassword()));
             }
             values.put("springtestisolation.namespace", store.namespace);
             context.getEnvironment().getPropertySources().addFirst(new MapPropertySource("spring-test-isolation", values));
