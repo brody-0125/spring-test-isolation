@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Apply the assigned worker database and credentials when Redis attaches through `spring.data.redis.url`.
+
 - Preserve the JDBC prefix and query options when assigning a worker database from a short PostgreSQL URL.
 - Clean up an Oracle worker user if provisioning fails after user creation succeeds. Preserve the original failure if cleanup also fails.
 - Clarify development PostgreSQL setup and include the descriptor in local publication commands.
