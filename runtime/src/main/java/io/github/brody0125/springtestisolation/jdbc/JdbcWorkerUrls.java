@@ -9,6 +9,8 @@ import java.util.stream.Collectors;
 
 /** Admin and worker JDBC URL helpers for attach mode, including Testcontainers {@code jdbc:tc:} URLs. */
 public final class JdbcWorkerUrls {
+    private static final String POSTGRESQL_PREFIX = "jdbc:postgresql:";
+
     private JdbcWorkerUrls() {}
 
     public static boolean isTestcontainersJdbc(String url) {
@@ -35,7 +37,11 @@ public final class JdbcWorkerUrls {
             int query = adminUrl.indexOf('?');
             String suffix = query < 0 ? "" : adminUrl.substring(query);
             String base = query < 0 ? adminUrl : adminUrl.substring(0, query);
-            return base.substring(0, base.lastIndexOf('/') + 1) + databaseName + suffix;
+            int slash = base.lastIndexOf('/');
+            if (slash < 0 && base.startsWith(POSTGRESQL_PREFIX) && base.length() > POSTGRESQL_PREFIX.length()) {
+                return POSTGRESQL_PREFIX + databaseName + suffix;
+            }
+            return base.substring(0, slash + 1) + databaseName + suffix;
         }
         ConnectionUrl parsed = ConnectionUrl.newInstance(adminUrl);
         String hostString = parsed.getDbHostString();
