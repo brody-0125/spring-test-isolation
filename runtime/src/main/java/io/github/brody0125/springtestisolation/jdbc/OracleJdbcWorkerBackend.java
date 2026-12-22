@@ -24,12 +24,26 @@ public final class OracleJdbcWorkerBackend implements JdbcWorkerBackend {
         String password = "W1#Worker";
         store.useWorkerJdbcCredentials(databaseName, password);
         String user = userIdentifier(databaseName);
-        try (Connection c = store.openAdminJdbc(); Statement s = c.createStatement()) {
-            s.execute("CREATE USER " + user + " IDENTIFIED BY " + quoteIdentifier(password) + " QUOTA UNLIMITED ON USERS");
-            s.execute("GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW, CREATE SEQUENCE, CREATE PROCEDURE, CREATE TRIGGER TO "
-                    + user);
+        boolean created = false;
+        try {
+            try (Connection c = store.openAdminJdbc(); Statement s = c.createStatement()) {
+                s.execute("CREATE USER " + user + " IDENTIFIED BY " + quoteIdentifier(password) + " QUOTA UNLIMITED ON USERS");
+                created = true;
+                s.execute("GRANT CREATE SESSION, CREATE TABLE, CREATE VIEW, CREATE SEQUENCE, CREATE PROCEDURE, CREATE TRIGGER TO "
+                        + user);
+            }
+            JdbcInitFunctions.afterWorkerDatabaseCreated(store);
+        } catch (Exception failure) {
+            // Oracle commits successful DDL independently. Compensate only after CREATE returned successfully.
+            if (created) {
+                try (Connection c = store.openAdminJdbc(); Statement s = c.createStatement()) {
+                    dropUser(s, user);
+                } catch (Exception cleanup) {
+                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
         }
-        JdbcInitFunctions.afterWorkerDatabaseCreated(store);
     }
 
     @Override public void resetWorkerData(WorkerStore store) throws Exception {
@@ -57,8 +71,12 @@ public final class OracleJdbcWorkerBackend implements JdbcWorkerBackend {
                 try { s.execute("ALTER SYSTEM KILL SESSION '" + session + "' IMMEDIATE"); }
                 catch (SQLException ignored) { /* session already gone */ }
             }
-            s.execute("DROP USER " + user + " CASCADE");
+            dropUser(s, user);
         }
+    }
+
+    private static void dropUser(Statement statement, String user) throws SQLException {
+        statement.execute("DROP USER " + user + " CASCADE");
     }
 
     @Override public void verifyDataSource(DataSource source, WorkerStore store) throws Exception {
