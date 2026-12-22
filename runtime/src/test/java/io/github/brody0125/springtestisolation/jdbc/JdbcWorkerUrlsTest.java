@@ -1,6 +1,8 @@
 package io.github.brody0125.springtestisolation.jdbc;
 
 import org.junit.jupiter.api.Test;
+import org.postgresql.Driver;
+import java.util.Properties;
 import java.net.URL;
 import java.net.URLClassLoader;
 import static org.junit.jupiter.api.Assertions.*;
@@ -29,12 +31,48 @@ class JdbcWorkerUrlsTest {
                         .equals(JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker"))) {
                 throw new AssertionError("Plain JDBC URL must work without Testcontainers");
             }
+            if (!"jdbc:postgresql:ptk_worker".equals(
+                    JdbcWorkerUrls.withDatabaseName("jdbc:postgresql:admin_db", "ptk_worker"))) {
+                throw new AssertionError("Short PostgreSQL JDBC URL must work without Testcontainers");
+            }
         }
     }
 
-    @Test void postgresUrlSwapsDatabaseSegment() {
-        String admin = "jdbc:postgresql://localhost:5432/admin_db?sslmode=disable";
-        assertEquals("jdbc:postgresql://localhost:5432/ptk_worker?sslmode=disable",
+    @Test void postgresShortUrlRetainsTheDriverPrefix() throws Exception {
+        String worker = JdbcWorkerUrls.withDatabaseName("jdbc:postgresql:admin_db", "ptk_worker");
+        assertEquals("jdbc:postgresql:ptk_worker", worker);
+        assertPostgresEndpoint(worker, "localhost", "5432");
+    }
+
+    @Test void postgresShortUrlPreservesQueryOptions() throws Exception {
+        String query = "?sslmode=disable&connectTimeout=5";
+        String worker = JdbcWorkerUrls.withDatabaseName("jdbc:postgresql:admin_db" + query, "ptk_worker");
+        assertEquals("jdbc:postgresql:ptk_worker" + query, worker);
+        var parsed = assertPostgresEndpoint(worker, "localhost", "5432");
+        assertEquals("disable", parsed.getProperty("sslmode"));
+        assertEquals("5", parsed.getProperty("connectTimeout"));
+    }
+
+    @Test void postgresUrlSwapsDatabaseSegment() throws Exception {
+        String admin = "jdbc:postgresql://fixture.invalid:5433/admin_db?sslmode=disable";
+        String worker = JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker");
+        assertEquals("jdbc:postgresql://fixture.invalid:5433/ptk_worker?sslmode=disable", worker);
+        assertEquals("disable", assertPostgresEndpoint(worker, "fixture.invalid", "5433").getProperty("sslmode"));
+    }
+
+    private static Properties assertPostgresEndpoint(String worker, String host, String port) throws Exception {
+        assertTrue(new Driver().acceptsURL(worker), "pgJDBC must accept the rewritten worker URL");
+        var parsed = Driver.parseURL(worker, new Properties());
+        assertNotNull(parsed);
+        assertEquals("ptk_worker", parsed.getProperty("PGDBNAME"));
+        assertEquals(host, parsed.getProperty("PGHOST"));
+        assertEquals(port, parsed.getProperty("PGPORT"));
+        return parsed;
+    }
+
+    @Test void nonPostgresAuthorityUrlKeepsItsExistingRewrite() {
+        String admin = "jdbc:mysql://fixture.invalid:3307/admin_db?useSSL=false";
+        assertEquals("jdbc:mysql://fixture.invalid:3307/ptk_worker?useSSL=false",
                 JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker"));
     }
 

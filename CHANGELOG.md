@@ -30,6 +30,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve the JDBC prefix and query options when assigning a worker database from a short PostgreSQL URL.
 - Clean up an Oracle worker user if provisioning fails after user creation succeeds. Preserve the original failure if cleanup also fails.
 - Clarify development PostgreSQL setup and include the descriptor in local publication commands.
 - Make the local Maven verification scripts publish the descriptor and run both Surefire isolation fixtures.
