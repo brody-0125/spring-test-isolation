@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - 2026-12-23
+
 ### Added
 
 - Accept standalone Jedis factories for explicitly configured Redis isolation and expose the worker settings through the legacy Redis connection property aliases.
@@ -26,7 +28,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Maven build extension no longer resolves the worker runtime or its database and cache dependencies in the build realm. The configured Surefire test classpath is unchanged.
 
-- **BREAKING:** The Gradle plugin no longer starts PostgreSQL or Redis. It attaches to consumer `spring.datasource.url` / `username` / `password` (required) and to Redis only when `spring.data.redis.host` or `spring.data.redis.url` is set. `redis.connection.*` does not attach Redis. Image override DSL (`postgresImage`, `mysqlImage`, `oracleImage`, `redisImage`, `redisLogicalDatabases`) is ignored. 1.1.x remains the line that starts containers.
+- **BREAKING:** The Gradle plugin no longer starts PostgreSQL or Redis. It attaches to consumer `spring.datasource.url` / `username` / `password` (required) and to Redis only when `spring.data.redis.host` or `spring.data.redis.url` is set. `redis.connection.*` does not attach Redis. Image override DSL (`postgresImage`, `mysqlImage`, `oracleImage`, `redisImage`, `redisLogicalDatabases`) is ignored. Use the 1.1.x line if you need plugin-managed containers. See the [migration guide](README.md#migrate-from-11x).
 
 ### Fixed
 
@@ -94,6 +96,7 @@ First stable release of Spring Test Isolation.
 - [RELEASING.md](RELEASING.md) documents the release and publication workflow.
 - [PUBLISHING.md](PUBLISHING.md) and Maven Central Gradle configuration (Vanniktech Maven Publish; plugin marker + runtime).
 
-[Unreleased]: https://github.com/brody-0125/spring-test-isolation/compare/v1.1.0...HEAD
+[Unreleased]: https://github.com/brody-0125/spring-test-isolation/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/brody-0125/spring-test-isolation/compare/v1.1.0...v2.0.0
 [1.1.0]: https://github.com/brody-0125/spring-test-isolation/releases/tag/v1.1.0
 [1.0.0]: https://github.com/brody-0125/spring-test-isolation/releases/tag/v1.0.0
