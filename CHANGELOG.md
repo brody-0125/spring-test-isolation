@@ -30,6 +30,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Correct the Gradle plugin marker coordinates in the publishing guide and document the development-only PostgreSQL marker.
+
 - Apply the assigned worker database and credentials when Redis attaches through `spring.data.redis.url`.
 
 - Preserve the JDBC prefix and query options when assigning a worker database from a short PostgreSQL URL.
