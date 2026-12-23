@@ -1,8 +1,8 @@
 # Spring Test Isolation
 
-Gradle plugin and runtime for parallel Spring tests across worker JVMs with **per-worker** storage isolation.
+Gradle and Maven plugins with a runtime for parallel Spring tests across worker JVMs with **per-worker** storage isolation.
 
-On the development branch, the Gradle plugin does not start containers. With an ordinary
+Starting with 2.0.0, the Gradle plugin does not start containers. With an ordinary
 `jdbc:postgresql:` URL, workers share a PostgreSQL server you run. With
 [Testcontainers JDBC](#testcontainers-jdbc-jdbctc), the JDBC driver starts a PostgreSQL
 container in each test JVM. Redis attaches only when `spring.data.redis.host` or
@@ -36,11 +36,17 @@ Unsupported: `@Nested` with its own context, `@ContextHierarchy`, Redis Cluster/
 | `verification` / `verification-peer` | Docker integration fixtures (not published) |
 | `verification-maven` | Standalone Maven consumer smoke (`forkCount` ≥ 2) |
 
-## Released version: 1.1.0
+## Migrate from 1.1.x
 
-For a Maven Central install of the Gradle plugin and runtime, use the [v1.1.0 quick start](https://github.com/brody-0125/spring-test-isolation/blob/v1.1.0/README.md#quick-start-consumer-project). In that release the Gradle plugin starts shared Testcontainers. The development setup and Maven/Surefire plugin below are unreleased.
+Version 2.0.0 changes infrastructure ownership. The Gradle plugin no longer starts shared PostgreSQL or Redis containers. Before updating:
 
-## Development quick start
+1. Provide a dedicated test PostgreSQL server and configure the admin JDBC URL, username, and password. Alternatively, use the default Gradle plugin with the supported PostgreSQL Testcontainers JDBC mode described below.
+2. If your application uses Redis, start Redis separately and set `spring.data.redis.host` or `spring.data.redis.url`. Legacy `redis.connection.*` properties alone do not enable attachment.
+3. Remove the old image and Redis capacity overrides (`postgresImage`, `mysqlImage`, `oracleImage`, `redisImage`, `redisLogicalDatabases`); these settings no longer provision infrastructure.
+4. Use matching 2.0.0 plugin and runtime coordinates. The default Gradle plugin injects the test runtime; keep an explicit test dependency if the suite imports isolation APIs. For an external PostgreSQL-only suite, the dedicated marker provides a smaller dependency graph.
+5. Run the suite with at least two workers and confirm cleanup before increasing parallelism. Keep the 1.1.x line if you still require plugin-managed containers; see its [quick start](https://github.com/brody-0125/spring-test-isolation/blob/v1.1.0/README.md#quick-start-consumer-project).
+
+## Quick start for 2.0.0
 
 For Gradle, use JDK 17 or later with JUnit Platform (default, including Kotest) or TestNG
 (`test { useTestNG() }`). Choose how to provide PostgreSQL:
@@ -54,26 +60,23 @@ For Gradle, use JDK 17 or later with JUnit Platform (default, including Kotest) 
 
 Redis is optional. The plugin does not provision a Redis server.
 
-### Maven (Surefire, local verification only)
+### Maven (Surefire)
 
-The Maven plugin is not part of the v1.1.0 release. To try the development version, use the [Maven verification project](verification-maven/pom.xml) and its Docker-backed runner instead of resolving the plugin as `1.1.0` from Maven Central. In a disposable development environment, set a distinct version before running the script:
+Use the `io.github.brody-0125:spring-test-isolation-maven-plugin:2.0.0` coordinate after publication to Maven Central. The plugin attaches to consumer-managed infrastructure; it does not start containers. The [Maven verification project](verification-maven/pom.xml) shows the plugin declaration and Surefire configuration. For local publication and a Docker-backed smoke run, use:
 
 ```bash
-VERSION=1.2.0-dev bash scripts/verify-maven.sh
+VERSION=2.0.0 bash scripts/verify-maven.sh
 ```
 
-The runner publishes the descriptor, runtime, and Maven plugin at the same version, then runs
-both Surefire fixture classes. Set `MAVEN_REPO_LOCAL` to an empty directory to use a separate
-local repository. The fixture uses `reuseForks=false` to check per-fork storage isolation, not
-Spring context reuse across classes.
+The runner publishes the descriptor, runtime, and Maven plugin at the same version, then runs both Surefire fixture classes. Set `MAVEN_REPO_LOCAL` to an empty directory to use a separate local repository. The fixture uses `reuseForks=false` to check per-fork storage isolation, not Spring context reuse across classes.
 
-For the Maven development plugin, set `<extensions>true</extensions>` on the plugin declaration and bind its `configure` goal. It adds the matching runtime as a test dependency when not already declared. Keep exactly one active Surefire `test` execution per opted-in module. To use a named execution, disable `default-test` with `<phase>none</phase>` and bind the replacement to `test`. Set its numeric `forkCount` in that execution. Multiple active Surefire test executions in the same opted-in module are not supported.
+For the Maven plugin, set `<extensions>true</extensions>` on the plugin declaration and bind its `configure` goal. It adds the matching runtime as a test dependency when not already declared. Keep exactly one active Surefire `test` execution per opted-in module. To use a named execution, disable `default-test` with `<phase>none</phase>` and bind the replacement to `test`. Set its numeric `forkCount` in that execution. Multiple active Surefire test executions in the same opted-in module are not supported.
 
-For a PostgreSQL-only development consumer, add `<configuration><postgresOnly>true</postgresOnly></configuration>` to that same Maven plugin declaration. The plugin automatically omits Redis, Testcontainers and other database drivers from its injected test runtime dependency. Keep your PostgreSQL driver and use an ordinary `jdbc:postgresql:` URL. Leave this option off for Redis, `jdbc:tc:` or other database backends. Explicit runtime declarations are supported with the default dependency setup.
+For a PostgreSQL-only consumer, add `<configuration><postgresOnly>true</postgresOnly></configuration>` to that same Maven plugin declaration. The plugin automatically omits Redis, Testcontainers and other database drivers from its injected test runtime dependency. Keep your PostgreSQL driver and use an ordinary `jdbc:postgresql:` URL. Leave this option off for Redis, `jdbc:tc:` or other database backends. Explicit runtime declarations are supported with the default dependency setup.
 
-### Gradle (local development)
+### Gradle
 
-For a PostgreSQL-only suite, use the development plugin ID
+For a PostgreSQL-only suite, use the plugin ID
 `io.github.brody-0125.spring-test-isolation-postgresql` **instead of** the default ID.
 One plugin declaration adds isolation to the Java test runtime without bringing in Redis,
 Testcontainers, or unrelated JDBC drivers. Keep the project's PostgreSQL driver and use a plain
@@ -81,27 +84,29 @@ Testcontainers, or unrelated JDBC drivers. Keep the project's PostgreSQL driver 
 Use the default plugin for Redis, `jdbc:tc:`, other JDBC backends, or suites that import runtime APIs.
 A different dependency path in the same build can still bring in optional libraries.
 
-In a disposable checkout, set `version=1.2.0-dev` in the root `gradle.properties` without committing it. Then publish the descriptor, runtime, and Gradle plugin to Maven Local:
+For local verification before publication, publish the descriptor, runtime, and Gradle plugin to Maven Local using the repository version:
 
 ```powershell
 ./gradlew :descriptor:publishToMavenLocal :runtime:publishToMavenLocal
 ./gradlew -p plugin publishToMavenLocal
 ```
 
-**Coordinates for this local build**:
+Coordinates for 2.0.0 (available from Maven Central after publication):
 
 | | Value |
 |---|---|
 | Plugin ID | `io.github.brody-0125.spring-test-isolation` |
-| Runtime | `io.github.brody-0125:spring-test-isolation-runtime:1.2.0-dev` |
+| Runtime | `io.github.brody-0125:spring-test-isolation-runtime:2.0.0` |
 | Java package | `io.github.brody0125.springtestisolation` |
 | Gradle extension | `isolatedTests` |
+
+For a local build, add `mavenLocal()` before `mavenCentral()` in both repository blocks below.
 
 `settings.gradle`:
 
 ```groovy
 pluginManagement {
-    repositories { mavenLocal(); mavenCentral() }
+    repositories { mavenCentral() }
 }
 ```
 
@@ -110,11 +115,12 @@ pluginManagement {
 ```groovy
 plugins {
     id 'java'
-    id 'io.github.brody-0125.spring-test-isolation' version '1.2.0-dev'
+    id 'io.github.brody-0125.spring-test-isolation' version '2.0.0'
 }
-repositories { mavenLocal(); mavenCentral() }
+repositories { mavenCentral() }
 dependencies {
-    testImplementation 'io.github.brody-0125:spring-test-isolation-runtime:1.2.0-dev'
+    // Required only when the suite imports isolation runtime APIs.
+    testImplementation 'io.github.brody-0125:spring-test-isolation-runtime:2.0.0'
     testImplementation platform('org.springframework.boot:spring-boot-dependencies:3.5.1')
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
     testImplementation 'org.springframework.boot:spring-boot-starter-jdbc'
@@ -130,7 +136,7 @@ isolatedTests {
 }
 ```
 
-Point tests at your server (application properties, `@SpringBootTest`, or JVM args). Empty `spring.datasource.url` fails before test bodies run. `redis.connection.*` alone does not attach Redis.
+Point tests at a dedicated test server (application properties, `@SpringBootTest`, or JVM args). The runtime clears worker storage between classes; do not use production data. Empty `spring.datasource.url` fails before test bodies run. `redis.connection.*` alone does not attach Redis.
 
 ```properties
 spring.datasource.url=jdbc:postgresql://localhost:5432/postgres
