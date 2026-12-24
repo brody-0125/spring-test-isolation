@@ -37,6 +37,9 @@ public final class JdbcWorkerUrls {
             int query = adminUrl.indexOf('?');
             String suffix = query < 0 ? "" : adminUrl.substring(query);
             String base = query < 0 ? adminUrl : adminUrl.substring(0, query);
+            if (base.equals(POSTGRESQL_PREFIX + "//")) {
+                return POSTGRESQL_PREFIX + databaseName + suffix;
+            }
             int slash = base.lastIndexOf('/');
             if (slash < 0 && base.startsWith(POSTGRESQL_PREFIX) && base.length() > POSTGRESQL_PREFIX.length()) {
                 return POSTGRESQL_PREFIX + databaseName + suffix;

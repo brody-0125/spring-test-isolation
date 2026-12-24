@@ -53,6 +53,38 @@ class JdbcWorkerUrlsTest {
         assertEquals("5", parsed.getProperty("connectTimeout"));
     }
 
+    @Test void postgresDefaultHostUrlSelectsWorkerDatabase() throws Exception {
+        assertDefaultHostWorker("", null);
+    }
+
+    @Test void postgresDefaultHostUrlPreservesQueryOptions() throws Exception {
+        assertDefaultHostWorker("?connectTimeout=5", "5");
+    }
+
+    private static void assertDefaultHostWorker(String query, String timeout) throws Exception {
+        String admin = "jdbc:postgresql://" + query;
+        var defaults = new Properties();
+        defaults.setProperty("user", "fixture");
+        var adminProperties = Driver.parseURL(admin, defaults);
+        assertNotNull(adminProperties);
+        assertEquals("fixture", adminProperties.getProperty("PGDBNAME"));
+
+        String worker = JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker");
+        var parsed = assertPostgresEndpoint(worker, adminProperties.getProperty("PGHOST"),
+                adminProperties.getProperty("PGPORT"));
+        assertEquals("jdbc:postgresql:ptk_worker" + query, worker);
+        if (timeout != null) {
+            assertEquals(timeout, parsed.getProperty("connectTimeout"));
+        }
+    }
+
+    @Test void postgresExplicitHostWithoutDatabaseRetainsAuthority() throws Exception {
+        String worker = JdbcWorkerUrls.withDatabaseName(
+                "jdbc:postgresql://localhost:5432/?connectTimeout=5", "ptk_worker");
+        assertEquals("jdbc:postgresql://localhost:5432/ptk_worker?connectTimeout=5", worker);
+        assertEquals("5", assertPostgresEndpoint(worker, "localhost", "5432").getProperty("connectTimeout"));
+    }
+
     @Test void postgresUrlSwapsDatabaseSegment() throws Exception {
         String admin = "jdbc:postgresql://fixture.invalid:5433/admin_db?sslmode=disable";
         String worker = JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker");
