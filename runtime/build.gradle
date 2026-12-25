@@ -37,5 +37,17 @@ dependencies {
     implementation "org.junit.jupiter:junit-jupiter-api:${versions.junitJupiter}"
     compileOnly "org.testng:testng:${versions.testng}"
     testImplementation "org.junit.jupiter:junit-jupiter:${versions.junitJupiter}"
+    testImplementation "org.testng:testng:${versions.testng}"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:${versions.junitPlatform}"
+}
+
+// Exercise the runtime listener through a real native TestNG worker, without storage provisioning.
+tasks.register('testngProviderGuard', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useTestNG { parallel = 'none'; threadCount = 1 }
+    include '**/TestNgProviderGuardFixture.class'
+    maxParallelForks = 1
+    systemProperty 'springtestisolation.descriptor', 'unused-provider-guard-fixture'
+    testLogging { events 'passed', 'failed', 'skipped'; showStandardStreams = true }
 }
