@@ -34,6 +34,32 @@ jobs:
           distribution: temurin
           java-version: '17'
       - uses: gradle/actions/setup-gradle@v4
+      - name: MySQL worker provisioning failure cleanup
+        run: |
+          set -euo pipefail
+          mkdir -p build/evidence
+          source scripts/verify-common.sh
+          publish_runtime_to_maven_local "$PWD"
+          log=build/evidence/mysql-provisioning.log
+          ./gradlew :verification:test --tests io.github.brody0125.springtestisolation.MysqlWorkerProvisioningSmokeTest \
+            -PjdbcBackend=mysql -Pworkers=1 --rerun-tasks --console=plain 2>&1 | tee "$log"
+          grep -F 'MYSQL_PROVISIONING_INIT worker_present=1' "$log"
+          grep -F 'MYSQL_PROVISIONING_OBSERVATION worker_present=0 admin_present=1' "$log"
+          grep -F 'MYSQL_PROVISIONING_EVIDENCE worker_absent=true admin_retained=true control=passed' "$log"
+          grep -F 'MysqlWorkerProvisioningSmokeTest > failedWorkerInitLeavesNoDatabase() PASSED' "$log"
+          mkdir -p build/evidence/mysql-provisioning-results
+          cp verification/build/test-results/test/TEST-io.github.brody0125.springtestisolation.MysqlWorkerProvisioningSmokeTest.xml build/evidence/mysql-provisioning-results/
+      - name: Upload MySQL provisioning evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: mysql-provisioning-evidence
+          path: |
+            build/evidence/mysql-provisioning.log
+            build/evidence/mysql-provisioning-results/
+            verification/build/test-results/test/TEST-io.github.brody0125.springtestisolation.MysqlWorkerProvisioningSmokeTest.xml
+          if-no-files-found: warn
+
       - name: Docker integration (verify.sh)
         run: |
           chmod +x gradlew scripts/*.sh
