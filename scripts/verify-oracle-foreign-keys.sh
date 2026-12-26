@@ -17,13 +17,16 @@ if ! "$gradlew" :verification:test \
     tail -n 150 "$resetLog" >&2
     exit 1
 fi
-if ! grep -F 'ORACLE_FK_RESET_EVIDENCE version=21 error=2266 constraint=ENABLED/VALIDATED control=empty' "$resetLog" \
+if ! grep -F 'ORACLE_FK_RESET_EVIDENCE version=21 cycle_error=2266 constraint=ENABLED/VALIDATED control=empty' "$resetLog" \
+    || ! grep -Eq 'ORACLE_FK_OBSERVATIONS direct_populated=2266 worker_populated=(0|2266) worker_empty=(0|2266) direct_empty=(0|2266) constraint=ENABLED/VALIDATED' "$resetLog" \
     || ! grep -F 'ORACLE_FK_TEARDOWN_EVIDENCE absent=true' "$resetLog" \
     || ! grep -Fq 'OracleStorageSmokeTest > resetClearsWorkerTables() PASSED' "$resetLog"; then
     tail -n 100 "$resetLog" >&2
     echo "Oracle reset controls did not execute successfully" >&2
     exit 1
 fi
+
+grep -F "ORACLE_FK_OBSERVATIONS " "$resetLog"
 
 set +e
 "$gradlew" :verification:oracleForeignKeyBoundaryTest \

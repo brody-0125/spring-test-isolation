@@ -1,6 +1,9 @@
 package example;
 
-import org.springframework.boot.autoconfigure.SpringBootApplication;
+import org.springframework.boot.SpringBootConfiguration;
+import org.springframework.boot.autoconfigure.EnableAutoConfiguration;
 
-@SpringBootApplication
+// Do not scan the PostgreSQL fixture application in the same package.
+@SpringBootConfiguration
+@EnableAutoConfiguration
 class OracleTestApplication {}
