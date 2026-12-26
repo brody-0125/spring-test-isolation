@@ -129,3 +129,15 @@ if (suiteProbe.isPresent()) {
     }
     tasks.named('integrationTest') { dependsOn 'verifySuiteClasspath' }
 }
+
+// Exercise the published-form default plugin against a consumer-managed MySQL
+// database server with a pathless administrator URL and a mapped port.
+if (providers.gradleProperty('stiFixtureMysqlAuthority').isPresent()) {
+    isolatedTests.jdbcBackend = 'mysql'
+    sourceSets.test.java.setSrcDirs(['src/mysqlProbe/java'])
+    dependencies.add('testRuntimeOnly', 'com.mysql:mysql-connector-j:9.1.0')
+    tasks.named('test') {
+        systemProperty 'spring.datasource.username', 'root'
+        filter { includeTestsMatching 'example.*MysqlAuthorityTest' }
+    }
+}

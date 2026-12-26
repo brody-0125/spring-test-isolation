@@ -102,6 +102,51 @@ class JdbcWorkerUrlsTest {
         return parsed;
     }
 
+    @Test void mysqlAuthorityWithoutDatabaseRetainsHostAndPort() {
+        assertMysqlEndpoint("jdbc:mysql://fixture.invalid:3307",
+                "jdbc:mysql://fixture.invalid:3307/ptk_worker", "fixture.invalid", 3307, null);
+    }
+
+    @Test void mysqlAuthorityWithoutDatabasePreservesQueryOptions() {
+        assertMysqlEndpoint("jdbc:mysql://fixture.invalid:3307?connectTimeout=15",
+                "jdbc:mysql://fixture.invalid:3307/ptk_worker?connectTimeout=15", "fixture.invalid", 3307, "15");
+    }
+
+    @Test void mysqlIpv6AuthorityWithoutDatabaseRetainsEndpoint() {
+        assertMysqlEndpoint("jdbc:mysql://[2001:db8::1]:3307?connectTimeout=15",
+                "jdbc:mysql://[2001:db8::1]:3307/ptk_worker?connectTimeout=15", "[2001:db8::1]", 3307, "15");
+    }
+
+    @Test void mysqlAuthorityWithoutExplicitPortRetainsDefaultPort() {
+        assertMysqlEndpoint("jdbc:mysql://fixture.invalid",
+                "jdbc:mysql://fixture.invalid/ptk_worker", "fixture.invalid", 3306, null);
+    }
+
+    @Test void mysqlNamedDatabaseWithQueryRemainsSupported() {
+        assertMysqlEndpoint("jdbc:mysql://fixture.invalid:3307/admin_db?connectTimeout=15",
+                "jdbc:mysql://fixture.invalid:3307/ptk_worker?connectTimeout=15", "fixture.invalid", 3307, "15");
+    }
+
+    @Test void mysqlExplicitTrailingSlashRetainsEndpoint() {
+        assertMysqlEndpoint("jdbc:mysql://fixture.invalid:3307/",
+                "jdbc:mysql://fixture.invalid:3307/ptk_worker", "fixture.invalid", 3307, null);
+    }
+
+    private static void assertMysqlEndpoint(String admin, String expected, String host, int port,
+                                            String timeout) {
+        // Real Connector/J parser, without opening a socket or a database connection.
+        var before = com.mysql.cj.conf.ConnectionUrl.getConnectionUrlInstance(admin, new Properties()).getMainHost();
+        assertEquals(host, before.getHost());
+        assertEquals(port, before.getPort());
+        var worker = JdbcWorkerUrls.withDatabaseName(admin, "ptk_worker");
+        var parsed = com.mysql.cj.conf.ConnectionUrl.getConnectionUrlInstance(worker, new Properties()).getMainHost();
+        assertEquals(host, parsed.getHost());
+        assertEquals(port, parsed.getPort());
+        assertEquals("ptk_worker", parsed.getDatabase());
+        assertEquals(timeout, parsed.getHostProperties().get("connectTimeout"));
+        assertEquals(expected, worker);
+    }
+
     @Test void nonPostgresAuthorityUrlKeepsItsExistingRewrite() {
         String admin = "jdbc:mysql://fixture.invalid:3307/admin_db?useSSL=false";
         assertEquals("jdbc:mysql://fixture.invalid:3307/ptk_worker?useSSL=false",
