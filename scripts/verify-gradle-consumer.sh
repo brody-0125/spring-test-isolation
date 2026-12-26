@@ -3,6 +3,7 @@ set -euo pipefail
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 tmp="$(mktemp -d)"
 container=
+mysql_container=
 cleanup() {
   local result=$? home
   # Gradle daemons can still write into the fixture caches after the client exits.
@@ -11,6 +12,7 @@ cleanup() {
       "$root/gradlew" -g "$home" --stop >/dev/null || result=1
     fi
   done
+  if [[ -n "$mysql_container" ]]; then docker rm -f "$mysql_container" >/dev/null || result=1; fi
   if [[ -n "$container" ]]; then docker rm -f "$container" >/dev/null || result=1; fi
   rm -rf "$tmp" || result=1
   exit "$result"
@@ -203,3 +205,27 @@ for profile in full postgres-only; do
   grep -F 'strictly 0.0.0-fixture' "$tmp/$profile-suite-mismatch.log"
 done
 echo 'Gradle suite boundary: independent baseline, explicit inheritance, shared classpath and version checks'
+
+# Exercise the same published-form consumer with a dedicated MySQL server, a
+# random loopback host port and an admin URL without a database path or slash.
+mysql_container="$(docker run -d --rm -e MYSQL_ROOT_PASSWORD=fixture \
+  -e MYSQL_ROOT_HOST=% -p 127.0.0.1::3306 mysql:8.4.5)"
+for _ in {1..60}; do
+  if docker exec "$mysql_container" mysql --protocol=TCP -h 127.0.0.1 -uroot -pfixture \
+      -Nse 'SELECT 1' >/dev/null 2>&1; then break; fi
+  sleep 2
+done
+docker exec "$mysql_container" mysql --protocol=TCP -h 127.0.0.1 -uroot -pfixture -Nse 'SELECT 1'
+mysql_port="$(docker port "$mysql_container" 3306/tcp | cut -d: -f2)"
+[[ "$mysql_port" != 3306 ]]
+export STI_FIXTURE_JDBC="jdbc:mysql://127.0.0.1:$mysql_port?sslMode=DISABLED&allowPublicKeyRetrieval=true&connectTimeout=5000"
+"$root/gradlew" -g "$tmp/full-gradle-home" -p "$tmp/consumer" test \
+  --max-workers=2 --rerun-tasks --console=plain -PstiFixtureMysqlAuthority=true |
+  tee "$tmp/mysql-authority.log"
+mysql_marks="$(sed -n 's/^[[:space:]]*STI_MYSQL_AUTHORITY /STI_MYSQL_AUTHORITY /p' "$tmp/mysql-authority.log")"
+[[ "$(awk '{print $2}' <<< "$mysql_marks" | sort -u | wc -l)" -eq 2 ]]
+[[ "$(awk '{print $3}' <<< "$mysql_marks" | sort -u | wc -l)" -eq 2 ]]
+[[ "$(awk '{print $4}' <<< "$mysql_marks" | sort -u | wc -l)" -eq 2 ]]
+[[ "$(docker exec "$mysql_container" mysql --protocol=TCP -h 127.0.0.1 -uroot -pfixture -Nse \
+  "SELECT COUNT(*) FROM information_schema.schemata WHERE LEFT(schema_name,4)='ptk_'")" = 0 ]]
+echo 'MySQL authority-only admin URL: two actual worker catalogs, data isolation and cleanup verified'

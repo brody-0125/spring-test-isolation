@@ -15,6 +15,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve the MySQL host, port and query options when deriving worker database URLs from ordinary administrator URLs without a database path.
+
 - Reject TestNG parallel data providers before invoking the provider, preventing in-worker method concurrency and reporting an explicit test failure.
 - Preserve the default PostgreSQL host and port when deriving worker database URLs from `jdbc:postgresql://`, including query options.
 

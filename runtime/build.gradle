@@ -38,6 +38,7 @@ dependencies {
     compileOnly "org.testng:testng:${versions.testng}"
     testImplementation "org.junit.jupiter:junit-jupiter:${versions.junitJupiter}"
     testImplementation "org.testng:testng:${versions.testng}"
+    testImplementation "com.mysql:mysql-connector-j:${versions.mysqlJdbc}"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:${versions.junitPlatform}"
 }
 
