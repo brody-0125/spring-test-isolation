@@ -24,7 +24,7 @@ def jdbcTcUrl = {
             return "jdbc:tc:oracle:${tag}:thin:@//localhost:1521/xepdb1?TC_DAEMON=true&TC_INITFUNCTION=example.JdbcTcInit::schema"
         default:
             def tag = images.postgres.substring(images.postgres.indexOf(':') + 1)
-            return "jdbc:tc:postgresql:${tag}:///ptk_tc_admin?TC_DAEMON=true&TC_INITFUNCTION=example.JdbcTcInit::schema&user=fixture_role&password=fixture_password&sslmode=disable"
+            return "jdbc:tc:postgresql:${tag}:///ptk_tc_admin?TC_DAEMON=true&TC_INITSCRIPT=tc-init-script.sql&TC_INITFUNCTION=example.JdbcTcInit::schemaAfterScript&user=fixture_role&password=fixture_password&sslmode=disable"
     }
 }()
 isolatedTests {

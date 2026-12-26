@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- Document and verify the admin-only scope of PostgreSQL Testcontainers JDBC `TC_INITSCRIPT` and the existing per-worker `TC_INITFUNCTION` behavior.
+
 ### Fixed
 
 - Reject TestNG parallel data providers before invoking the provider, preventing in-worker method concurrency and reporting an explicit test failure.
