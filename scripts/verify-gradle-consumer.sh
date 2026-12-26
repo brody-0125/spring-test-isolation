@@ -160,3 +160,46 @@ grep -RFq 'PostgreSQL-only isolation cannot attach Redis' "$tmp/postgres-only/bu
 [[ "$(docker exec "$container" psql -U postgres -Atqc \
   "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
 echo 'PostgreSQL-only Gradle: lean build and worker classpaths, two isolated workers, cleanup and cache reuse'
+
+# The separate JVM suite does not implicitly inherit the default runtime.
+# Run it first in each mode, without resolving the default test task.
+verify_suite_boundary() {
+  local consumer="$1" prefix="$2" mode="$3" task="$4" expected="$5" log
+  log="$tmp/$prefix-$mode-$task.log"
+  "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$consumer" "$task" \
+    --configuration-cache --rerun-tasks --console=plain "-PstiFixtureSuiteProbe=$mode" | tee "$log"
+  for class in FirstSuiteProbe SecondSuiteProbe; do
+    grep -F "STI_SUITE $class isolated=$expected" "$log"
+    if [[ "$expected" = true ]]; then
+      grep -F "PTK class-start" "$log" | grep -F "class=example.$class"
+      grep -F "PTK class-clean" "$log" | grep -F "class=example.$class"
+    fi
+  done
+  if [[ "$expected" = false ]] && grep -E 'PTK class-(start|clean)' "$log"; then
+    echo "Independent baseline unexpectedly ran isolation listeners" >&2
+    exit 1
+  fi
+  [[ "$(docker exec "$container" psql -U postgres -Atqc \
+    "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+}
+for profile in full postgres-only; do
+  consumer="$tmp/consumer"
+  [[ "$profile" != postgres-only ]] || consumer="$tmp/postgres-only"
+  verify_suite_boundary "$consumer" "$profile" baseline integrationTest false
+  verify_suite_boundary "$consumer" "$profile" inherit integrationTest true
+  verify_suite_boundary "$consumer" "$profile" inherit integrationTest true
+  grep -F 'Configuration cache entry reused.' "$tmp/$profile-inherit-integrationTest.log"
+  verify_suite_boundary "$consumer" "$profile" baseline test true
+  verify_suite_boundary "$consumer" "$profile" baseline sharedClasspathTest true
+  # A conflicting version must not select a different runtime in the inherited suite.
+  if "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$consumer" verifySuiteClasspath \
+      --no-configuration-cache --console=plain -PstiFixtureSuiteProbe=inherit \
+      -PstiFixtureSuiteMismatch=true >"$tmp/$profile-suite-mismatch.log" 2>&1; then
+    echo "Independent suite accepted a conflicting runtime version" >&2
+    exit 1
+  fi
+  grep -F 'spring-test-isolation-runtime' "$tmp/$profile-suite-mismatch.log"
+  grep -F '9.0.0' "$tmp/$profile-suite-mismatch.log"
+  grep -F 'strictly 0.0.0-fixture' "$tmp/$profile-suite-mismatch.log"
+done
+echo 'Gradle suite boundary: independent baseline, explicit inheritance, shared classpath and version checks'
