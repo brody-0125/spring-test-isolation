@@ -148,6 +148,14 @@ tasks.register('cleanupFailureTest', Test) {
     maxHeapSize = '384m'
     testLogging { events 'passed', 'failed'; showStandardStreams = true }
 }
+tasks.register('oracleForeignKeyBoundaryTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'negative'; includeEngines 'junit-jupiter' }
+    include '**/OracleForeignKeyBoundary*Test.class'
+    maxHeapSize = '384m'
+    testLogging { events 'passed', 'failed', 'skipped'; showStandardStreams = true }
+}
 tasks.register('testngSmoke', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
