@@ -26,11 +26,14 @@ abstract class VerifyIsolationClasspath extends DefaultTask {
     @InputFiles abstract ConfigurableFileCollection getTestCompileFiles()
     @InputFiles abstract ConfigurableFileCollection getMainRuntimeFiles()
     @Input abstract Property<Boolean> getPostgresOnly()
+    @Input abstract Property<Boolean> getExpectedRuntime()
+
+    VerifyIsolationClasspath() { getExpectedRuntime().convention(true) }
 
     @TaskAction void verify() {
         def prefix = 'spring-test-isolation-runtime-'
         assert testRuntimeFiles.files*.name.findAll { it.startsWith(prefix) } ==
-                ['spring-test-isolation-runtime-0.0.0-fixture.jar']
+                (expectedRuntime.get() ? ['spring-test-isolation-runtime-0.0.0-fixture.jar'] : [])
         assert !testCompileFiles.files*.name.any { it.startsWith(prefix) }
         assert !mainRuntimeFiles.files*.name.any { it.startsWith(prefix) }
         if (postgresOnly.get()) {
@@ -73,4 +76,56 @@ if (providers.gradleProperty('stiFixtureEarlyResolution').isPresent()) {
     def names = configurations.testRuntimeClasspath.files*.name
     assert names.findAll { it.startsWith('spring-test-isolation-runtime-') } ==
             ['spring-test-isolation-runtime-0.0.0-fixture.jar']
+}
+
+// Independently scoped JVM suite and a custom Test task sharing the default runtime.
+// Enabled only for the suite boundary probes; the normal two-worker fixture is unchanged.
+def suiteProbe = providers.gradleProperty('stiFixtureSuiteProbe')
+if (suiteProbe.isPresent()) {
+    def inherited = suiteProbe.get() == 'inherit'
+    def suiteMismatch = providers.gradleProperty('stiFixtureSuiteMismatch').isPresent()
+    isolatedTests.workers = 1
+    sourceSets.test.java.srcDir('src/suiteProbe/java')
+    dependencies.add('testRuntimeOnly', files('src/runtimeOnlySentinel'))
+
+    testing.suites.register('integrationTest', JvmTestSuite) {
+        useJUnitJupiter()
+        sources.java.setSrcDirs(['src/suiteProbe/java'])
+        dependencies {
+            implementation platform('org.springframework.boot:spring-boot-dependencies:3.5.1')
+            implementation 'org.springframework.boot:spring-boot-starter-test'
+            implementation 'org.springframework.boot:spring-boot-starter-jdbc'
+            runtimeOnly 'org.postgresql:postgresql'
+            runtimeOnly 'org.junit.platform:junit-platform-launcher'
+        }
+    }
+    if (inherited) {
+        configurations.integrationTestRuntimeOnly.extendsFrom(configurations.testRuntimeOnly)
+    }
+    if (suiteMismatch) {
+        dependencies.add('integrationTestRuntimeOnly',
+                'io.github.brody-0125:spring-test-isolation-runtime:9.0.0')
+    }
+    def jdbcUrl = providers.environmentVariable('STI_FIXTURE_JDBC').get()
+    tasks.register('sharedClasspathTest', Test) {
+        testClassesDirs = sourceSets.test.output.classesDirs
+        classpath = sourceSets.test.runtimeClasspath
+    }
+    tasks.withType(Test).configureEach {
+        filter { includeTestsMatching 'example.*SuiteProbe' }
+        systemProperty 'spring.datasource.url', jdbcUrl
+        systemProperty 'spring.datasource.username', 'postgres'
+        systemProperty 'spring.datasource.password', 'fixture'
+        systemProperty 'sti.fixture.expectIsolation', name != 'integrationTest' || inherited
+        testLogging { events 'passed', 'failed'; showStandardStreams = true }
+    }
+    // Resolve the independent suite without first resolving the default Test task.
+    tasks.register('verifySuiteClasspath', VerifyIsolationClasspath) {
+        testRuntimeFiles.from(configurations.integrationTestRuntimeClasspath)
+        testCompileFiles.from(configurations.integrationTestCompileClasspath)
+        mainRuntimeFiles.from(configurations.runtimeClasspath)
+        postgresOnly.set(pluginManager.hasPlugin('io.github.brody-0125.spring-test-isolation-postgresql'))
+        expectedRuntime.set(inherited)
+    }
+    tasks.named('integrationTest') { dependsOn 'verifySuiteClasspath' }
 }

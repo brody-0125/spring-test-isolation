@@ -84,6 +84,27 @@ Testcontainers, or unrelated JDBC drivers. Keep the project's PostgreSQL driver 
 Use the default plugin for Redis, `jdbc:tc:`, other JDBC backends, or suites that import runtime APIs.
 A different dependency path in the same build can still bring in optional libraries.
 
+The automatic runtime dependency is scoped to the default Java `testRuntimeOnly`
+configuration. A custom `Test` task using `sourceSets.test.runtimeClasspath`
+shares it. An independent JVM test suite such as `integrationTest` has its
+own dependency configurations: receiving the worker settings does not by itself
+activate Spring isolation.
+
+To opt an independent suite into the same runtime dependency policy, after
+declaring the suite, share the default runtime-only configuration explicitly:
+
+```groovy
+configurations.integrationTestRuntimeOnly.extendsFrom(configurations.testRuntimeOnly)
+```
+
+This also shares other dependencies declared on `testRuntimeOnly`. Keep the
+suite's own test implementation dependencies and PostgreSQL driver as needed.
+Do not add an unrestricted runtime dependency to a PostgreSQL-only suite;
+the exclusions are applied on the default plugin-injected dependency edge.
+Check the resolved suite runtime classpath and actual worker database before
+relying on isolation. The plugin does not automatically add its dependency to
+every separate test suite.
+
 For local verification before publication, publish the descriptor, runtime, and Gradle plugin to Maven Local using the repository version:
 
 ```powershell
