@@ -26,6 +26,8 @@ container in each test JVM. Redis attaches only when `spring.data.redis.host` or
 
 Unsupported: `@Nested` with its own context, `@ContextHierarchy`, Redis Cluster/Sentinel (wontfix for test isolation — [decision note](docs/redis-cluster-sentinel-decision.md)). `@Nested` that inherits the enclosing class context is supported; nested classes share worker storage until the enclosing class ends. Supported runners: JUnit Jupiter (default), TestNG (`useTestNG()`), Kotest on JUnit Platform (`kotest-runner-junit5`). TestNG parallel data providers (`@DataProvider(parallel = true)`) are rejected before the provider runs. The standalone Kotest Gradle plugin is unsupported.
 
+For nested tests, isolation compares effective Spring TestContext cache keys, including test property sources, active profiles and context customizers. A different key is rejected rather than treated as an inherited context.
+
 ## Repository layout
 
 | Module | Role |
