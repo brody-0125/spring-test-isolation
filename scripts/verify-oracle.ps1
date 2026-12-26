@@ -23,6 +23,9 @@ try {
         throw 'Invalid shared infrastructure lifecycle'
     }
     if ($text -notmatch 'jdbc\.backend=oracle') { throw 'Oracle backend was not used' }
+    if ($text -notmatch 'OracleFlywaySmokeTest > flywayMigratesWorkerDatabase\(\) PASSED' -or $text -notmatch 'OracleStorageSmokeTest > resetClearsWorkerTables\(\) PASSED') {
+        throw "Oracle smoke tests did not execute successfully; inspect $log"
+    }
     if ($guardCode -eq 0 -or $guardText -notmatch 'DataSource bypasses worker database' -or $guardText -match 'FORBIDDEN_CONNECTION_BODY') {
         throw "Connection guard contract failed; inspect $guardLog"
     }
