@@ -20,10 +20,22 @@ public final class MySqlJdbcWorkerBackend implements JdbcWorkerBackend {
     }
 
     @Override public void createWorkerDatabase(WorkerStore store, String databaseName) throws Exception {
-        try (Connection c = store.openAdminJdbc(); Statement s = c.createStatement()) {
-            s.execute("CREATE DATABASE " + quoteIdentifier(databaseName));
+        boolean created = false;
+        try {
+            try (Connection c = store.openAdminJdbc(); Statement s = c.createStatement()) {
+                s.execute("CREATE DATABASE " + quoteIdentifier(databaseName));
+                created = true;
+            }
+            JdbcInitFunctions.afterWorkerDatabaseCreated(store);
+        } catch (Exception failure) {
+            if (created) {
+                try { dropWorkerDatabase(store, databaseName); }
+                catch (Exception cleanup) {
+                    if (cleanup != failure) failure.addSuppressed(cleanup);
+                }
+            }
+            throw failure;
         }
-        JdbcInitFunctions.afterWorkerDatabaseCreated(store);
     }
 
     @Override public void resetWorkerData(WorkerStore store) throws Exception {
