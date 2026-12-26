@@ -154,7 +154,12 @@ This repository’s `verification/build.gradle` is a full example: it starts Pos
 With the default Gradle plugin, a `jdbc:tc:postgresql:` URL requires Docker and must include
 `TC_DAEMON=true`. In each test JVM the runtime
 opens the Testcontainers admin URL, creates a database on that container, and connects the worker
-directly to the mapped PostgreSQL endpoint. If set, `TC_INITFUNCTION` also runs on the new worker database.
+directly to the mapped PostgreSQL endpoint. `TC_INITSCRIPT` runs on the admin database only.
+If both `TC_INITSCRIPT` and `TC_INITFUNCTION` are set, Testcontainers runs the script before the
+function on the admin database; isolation then invokes the function on each new worker database,
+without replaying the script. To initialize worker schemas, use `TC_INITFUNCTION` that does not depend
+on admin-only script objects, or run consumer-owned migrations against the worker URL. Worker reset
+truncates ordinary user tables after allocation, so initialization seed rows are not guaranteed to survive.
 The JDBC driver does not share its container across JVMs. To share one server across forks, start
 PostgreSQL outside the test JVMs and pass a plain `jdbc:postgresql:` admin URL.
 Set non-default container credentials with the PostgreSQL provider's `user` and `password` URL parameters.
