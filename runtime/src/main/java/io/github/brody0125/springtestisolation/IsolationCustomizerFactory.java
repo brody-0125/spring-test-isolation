@@ -92,6 +92,11 @@ public final class IsolationCustomizerFactory implements ContextCustomizerFactor
     static final class IsolationCustomizer implements ContextCustomizer {
         @Override public void customizeContext(org.springframework.context.ConfigurableApplicationContext context,
                                                MergedContextConfiguration merged) {
+            // PER_CLASS injection can start a context before beforeTestClass.
+            // A customizer runs before refresh; factory discovery itself must stay pure.
+            if (merged.getTestClass().isMemberClass()) {
+                BeforeBoundaryListener.rejectUnsupportedTestModel(merged.getTestClass(), merged);
+            }
             Properties overlay = attachOverlay(context.getEnvironment());
             WorkerStore store = WorkerStore.get(overlay);
             Map<String, Object> values = new HashMap<>();

@@ -17,16 +17,30 @@ public final class BeforeBoundaryListener extends AbstractTestExecutionListener 
         if (context.hasApplicationContext()) verifyWorkerConnections(context);
     }
     static void rejectUnsupportedTestModel(Class<?> testClass) {
+        rejectUnsupportedTestModel(testClass, null);
+    }
+
+    static void rejectUnsupportedTestModel(Class<?> testClass, MergedContextConfiguration merged) {
         for (Class<?> type = testClass; type != null; type = type.getEnclosingClass()) {
             if (AnnotationUtils.findAnnotation(type, ContextHierarchy.class) != null) {
                 throw new IllegalStateException("@ContextHierarchy is not supported with worker isolation");
             }
         }
-        if (testClass.isMemberClass() && (Modifier.isStatic(testClass.getModifiers()) || declaresOwnContext(testClass))) {
+        if (!testClass.isMemberClass()) return;
+        if (Modifier.isStatic(testClass.getModifiers()) || declaresOwnContext(testClass)) {
+            throw new IllegalStateException("@Nested test classes must inherit the enclosing class context");
+        }
+        // The Spring cache key includes properties, profiles and customizers, not just annotations.
+        var nested = merged != null ? merged : mergedConfiguration(testClass);
+        if (!nested.equals(mergedConfiguration(rootClass(testClass)))) {
             throw new IllegalStateException("@Nested test classes must inherit the enclosing class context");
         }
     }
-    /** ponytail: declared context annotations only; compare MergedContextConfiguration if Nested + @TestPropertySource shows up. */
+
+    private static MergedContextConfiguration mergedConfiguration(Class<?> testClass) {
+        return BootstrapUtils.resolveTestContextBootstrapper(testClass).buildMergedContextConfiguration();
+    }
+
     private static boolean declaresOwnContext(Class<?> testClass) {
         var nested = testClass.getDeclaredAnnotation(NestedTestConfiguration.class);
         if (nested != null && nested.value() == NestedTestConfiguration.EnclosingConfiguration.OVERRIDE) {

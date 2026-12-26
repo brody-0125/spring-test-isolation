@@ -3,12 +3,16 @@ package io.github.brody0125.springtestisolation;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.ContextConfiguration;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
+import org.springframework.test.context.MergedContextConfiguration;
+
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -56,6 +60,18 @@ class NestedContextModelTest {
         assertDistinctContextRejected(Outer.OwnDynamicProperty.class);
     }
 
+    @Test void distinctContextCustomizerRejectsBeforeInfrastructureAttachment() {
+        try (var context = new GenericApplicationContext()) {
+            var type = Outer.OwnProperties.class;
+            var customizer = new IsolationCustomizerFactory().createContextCustomizer(type, List.of());
+            var error = assertThrows(IllegalStateException.class,
+                    () -> customizer.customizeContext(context, merged(type)));
+            // No JDBC URL is configured: this checks the model before attachOverlay.
+            assertTrue(error.getMessage().contains("@Nested test classes must inherit the enclosing class context"));
+            assertFalse(context.isActive());
+        }
+    }
+
     @Test void explicitNestedContextDeclarationRemainsRejected() {
         assertThrows(IllegalStateException.class,
                 () -> BeforeBoundaryListener.rejectUnsupportedTestModel(Outer.ExplicitContext.class));
@@ -68,7 +84,7 @@ class NestedContextModelTest {
         assertTrue(error.getMessage().contains("@Nested test classes must inherit the enclosing class context"));
     }
 
-    private static Object merged(Class<?> type) {
+    private static MergedContextConfiguration merged(Class<?> type) {
         return BootstrapUtils.resolveTestContextBootstrapper(type).buildMergedContextConfiguration();
     }
 }
