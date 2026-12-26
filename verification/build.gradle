@@ -111,6 +111,14 @@ tasks.register('nestedGuardTest', Test) {
     maxHeapSize = '384m'
     testLogging { events 'passed', 'failed'; showStandardStreams = true }
 }
+tasks.register('nestedPropertyGuardTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    useJUnitPlatform { includeTags 'guard' }
+    include '**/NestedPropertyGuardTest.class'
+    maxHeapSize = '384m'
+    testLogging { events 'passed', 'failed', 'skipped'; showStandardStreams = true }
+}
 tasks.register('contextHierarchyGuardTest', Test) {
     testClassesDirs = sourceSets.test.output.classesDirs
     classpath = sourceSets.test.runtimeClasspath
