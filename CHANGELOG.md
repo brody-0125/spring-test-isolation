@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Document the Oracle storage reset limitation for enabled foreign keys and add targeted Oracle 21c XE verification.
+
 - Document the Gradle suite runtime dependency boundary and verify explicit runtime-only inheritance for independent test suites.
 
 - Document and verify the admin-only scope of PostgreSQL Testcontainers JDBC `TC_INITSCRIPT` and the existing per-worker `TC_INITFUNCTION` behavior.

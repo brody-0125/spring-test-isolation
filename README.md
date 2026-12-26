@@ -205,6 +205,21 @@ Use `WorkerStore.channel(name)` and `WorkerStore.channelPattern(pattern)` for Pu
 
 Keep `@DirtiesContext` when hooks cannot undo context mutations.
 
+### Oracle storage reset limitation
+
+The Oracle backend truncates ordinary worker tables individually. Oracle 21c
+[restricts truncating a parent table referenced by an enabled foreign key](https://docs.oracle.com/en/database/oracle/oracle-database/21/sqlrf/TRUNCATE-TABLE.html),
+even if the child table is empty. Schemas with these references are not
+supported by the current reset strategy. A failure at a class boundary
+poisons the worker rather than continuing with partially reset data. Oracle DDL
+commits independently; a failed reset does not roll back earlier truncations.
+The runtime does not disable or recreate foreign-key constraints.
+
+Run `bash scripts/verify-oracle-foreign-keys.sh` against the repository's Oracle
+21c XE fixture to check the unreferenced-table control, the foreign-key
+restriction, worker user teardown, and rejection of the next class after a
+failed boundary. This targeted check requires Docker and Bash.
+
 ## Develop in this repository
 
 ```powershell

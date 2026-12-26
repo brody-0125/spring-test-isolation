@@ -1,0 +1,47 @@
+name: Oracle foreign-key reset
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/verify-oracle-foreign-keys.yml'
+      - 'runtime/src/main/java/io/github/brody0125/springtestisolation/jdbc/**'
+      - 'runtime/src/main/java/io/github/brody0125/springtestisolation/WorkerStore.java'
+      - 'runtime/src/main/java/io/github/brody0125/springtestisolation/*BoundaryListener.java'
+      - 'runtime/src/main/java/io/github/brody0125/springtestisolation/WorkerGuardExtension.java'
+      - 'plugin/src/main/java/io/github/brody0125/springtestisolation/gradle/infrastructure/**'
+      - 'gradle/dependency-versions.gradle'
+      - 'verification/build.gradle'
+      - 'verification/dependencies.gradle'
+      - 'verification/src/test/java/**/Oracle*Test.java'
+      - 'verification/src/test/java/example/OracleTestApplication.java'
+      - 'scripts/verify-oracle-foreign-keys.sh'
+      - 'scripts/verify-common.sh'
+
+permissions:
+  contents: read
+
+jobs:
+  oracle-reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Verify real Oracle reset boundary
+        run: bash scripts/verify-oracle-foreign-keys.sh
+      - name: Retain verification logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: oracle-foreign-key-evidence
+          path: |
+            build/evidence/oracle-foreign-key-*.log
+            verification/build/test-results/test/TEST-example.OracleStorageSmokeTest.xml
+            verification/build/test-results/test/TEST-io.github.brody0125.springtestisolation.OracleForeignKeyResetTest.xml
+            verification/build/test-results/oracleForeignKeyBoundaryTest/
+          if-no-files-found: warn
