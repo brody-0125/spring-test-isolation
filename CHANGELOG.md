@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Remove a confirmed MySQL worker database if initialization or administrator connection cleanup fails after creation. Preserve the original failure and retain the worker slot.
+
 - Preserve Flyway's default quoted lowercase schema history table during Oracle worker reset.
 
 - Preserve the MySQL host, port and query options when deriving worker database URLs from ordinary administrator URLs without a database path.
