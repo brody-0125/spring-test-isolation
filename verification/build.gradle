@@ -5,7 +5,6 @@ plugins {
 tasks.withType(Test).configureEach { testLogging { exceptionFormat = 'full' } }
 apply from: 'dependencies.gradle'
 def jdbcBackendName = findProperty('jdbcBackend') ?: 'postgresql'
-def jdbcBackendProperty = providers.gradleProperty('jdbcBackend').orElse('postgresql')
 def jdbcTcCredentials = {
     switch (jdbcBackendName) {
         case 'mysql': return ['test', 'test']
@@ -34,7 +33,8 @@ isolatedTests {
 }
 io.github.brody0125.springtestisolation.gradle.ConsumerInfrastructure.install(project)
 tasks.withType(Test).configureEach {
-    systemProperty 'jdbc.backend', jdbcBackendProperty
+    // Test.systemProperty stringifies its value; passing a Provider silently skips backend-gated tests.
+    systemProperty 'jdbc.backend', jdbcBackendName
 }
 test {
     useJUnitPlatform {

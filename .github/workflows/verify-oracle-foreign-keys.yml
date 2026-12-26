@@ -41,5 +41,7 @@ jobs:
           name: oracle-foreign-key-evidence
           path: |
             build/evidence/oracle-foreign-key-*.log
+            verification/build/test-results/test/TEST-example.OracleStorageSmokeTest.xml
+            verification/build/test-results/test/TEST-io.github.brody0125.springtestisolation.OracleForeignKeyResetTest.xml
             verification/build/test-results/oracleForeignKeyBoundaryTest/
           if-no-files-found: warn

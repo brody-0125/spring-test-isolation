@@ -41,6 +41,11 @@ if ! grep -q 'jdbc\.backend=oracle' "$log"; then
   echo 'Oracle backend was not used' >&2
   exit 1
 fi
+if ! grep -Fq 'OracleFlywaySmokeTest > flywayMigratesWorkerDatabase() PASSED' "$log" \
+  || ! grep -Fq 'OracleStorageSmokeTest > resetClearsWorkerTables() PASSED' "$log"; then
+  echo "Oracle smoke tests did not execute successfully; inspect $log" >&2
+  exit 1
+fi
 if [[ "$guardCode" -eq 0 ]] || ! grep -q 'DataSource bypasses worker database' "$guardLog" \
   || grep -q 'FORBIDDEN_CONNECTION_BODY' "$guardLog"; then
   echo "Connection guard contract failed; inspect $guardLog" >&2
