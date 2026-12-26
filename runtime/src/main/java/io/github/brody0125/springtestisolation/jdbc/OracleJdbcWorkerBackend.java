@@ -51,7 +51,7 @@ public final class OracleJdbcWorkerBackend implements JdbcWorkerBackend {
         try (Connection c = store.openWorkerJdbc(); Statement s = c.createStatement()) {
             try (ResultSet rows = s.executeQuery(
                     "SELECT table_name FROM user_tables WHERE table_name NOT IN "
-                            + "('FLYWAY_SCHEMA_HISTORY','DATABASECHANGELOG','DATABASECHANGELOGLOCK')")) {
+                            + "('FLYWAY_SCHEMA_HISTORY','flyway_schema_history','DATABASECHANGELOG','DATABASECHANGELOGLOCK')")) {
                 while (rows.next()) tables.add(quoteIdentifier(rows.getString(1)));
             }
             for (String table : tables) s.execute("TRUNCATE TABLE " + table);

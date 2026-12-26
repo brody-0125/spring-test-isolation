@@ -11,6 +11,7 @@ publish_runtime_to_maven_local "$RepoRoot"
 resetLog="build/evidence/oracle-foreign-key-reset.log"
 boundaryLog="build/evidence/oracle-foreign-key-boundary.log"
 if ! "$gradlew" :verification:test \
+    --tests 'example.OracleFlywaySmokeTest' \
     --tests 'example.OracleStorageSmokeTest' \
     --tests 'io.github.brody0125.springtestisolation.OracleForeignKeyResetTest' \
     -PjdbcBackend=oracle -Pworkers=1 --rerun-tasks --console=plain >"$resetLog" 2>&1; then
@@ -20,6 +21,8 @@ fi
 if ! grep -F 'ORACLE_FK_RESET_EVIDENCE version=21 cycle_error=2266 constraint=ENABLED/VALIDATED control=empty' "$resetLog" \
     || ! grep -Eq 'ORACLE_FK_OBSERVATIONS direct_populated=2266 worker_populated=(0|2266) worker_empty=(0|2266) direct_empty=(0|2266) constraint=ENABLED/VALIDATED' "$resetLog" \
     || ! grep -F 'ORACLE_FK_TEARDOWN_EVIDENCE absent=true' "$resetLog" \
+    || ! grep -F 'ORACLE_FLYWAY_RESET_EVIDENCE retained=true reapplied=0 controls=passed' "$resetLog" \
+    || ! grep -Fq 'OracleFlywaySmokeTest > flywayMigratesWorkerDatabase() PASSED' "$resetLog" \
     || ! grep -Fq 'OracleStorageSmokeTest > resetClearsWorkerTables() PASSED' "$resetLog"; then
     tail -n 100 "$resetLog" >&2
     echo "Oracle reset controls did not execute successfully" >&2
@@ -27,6 +30,8 @@ if ! grep -F 'ORACLE_FK_RESET_EVIDENCE version=21 cycle_error=2266 constraint=EN
 fi
 
 grep -F "ORACLE_FK_OBSERVATIONS " "$resetLog"
+grep -F "ORACLE_FLYWAY_ARTIFACT " "$resetLog"
+grep -F "ORACLE_FLYWAY_RESET_OBSERVATION " "$resetLog"
 
 set +e
 "$gradlew" :verification:oracleForeignKeyBoundaryTest \
