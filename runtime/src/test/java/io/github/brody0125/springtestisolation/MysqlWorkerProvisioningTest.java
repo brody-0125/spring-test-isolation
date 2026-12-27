@@ -32,7 +32,7 @@ public class MysqlWorkerProvisioningTest {
             assertSame(jdbc.primary, assertThrows(SQLException.class, () -> new WorkerStore(descriptor, new Properties())));
             assertEquals(List.of("CREATE", "DROP"), jdbc.events);
             assertFalse(jdbc.present);
-            assertTrue(Files.exists(directory.resolve("slot-1")));
+            assertFalse(Files.exists(directory.resolve("slot-1")));
         });
     }
 
@@ -44,7 +44,7 @@ public class MysqlWorkerProvisioningTest {
             assertEquals("fixture init failure", failure.getCause().getCause().getMessage());
             assertEquals(List.of("CREATE", "WORKER_OPEN", "DROP"), jdbc.events);
             assertFalse(jdbc.present);
-            assertTrue(Files.exists(directory.resolve("slot-1")));
+            assertFalse(Files.exists(directory.resolve("slot-1")));
         });
     }
 

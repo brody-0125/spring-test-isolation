@@ -283,3 +283,37 @@ done
 [[ "$(docker exec "$container" psql -U postgres -Atqc \
   "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
 echo "PostgreSQL-only Maven: two isolated forks, no optional infrastructure dependencies or database leaks"
+
+# Preserve the parallel cases above and add the sequential fresh-JVM condition
+# separately. Surefire forkCount caps concurrency, not lifetime JVM count.
+for fixture in consumer postgres-only; do
+  python3 - "$stage/$fixture/pom.xml" <<'PY_SEQUENTIAL_FORKS'
+import sys
+from xml.etree import ElementTree as ET
+
+ns = {"m": "http://maven.apache.org/POM/4.0.0"}
+ET.register_namespace("", ns["m"])
+pom = ET.parse(sys.argv[1])
+surefire = next(p for p in pom.findall("./m:build/m:plugins/m:plugin", ns)
+                if p.findtext("m:artifactId", namespaces=ns) == "maven-surefire-plugin")
+surefire.find("m:configuration/m:forkCount", ns).text = "1"
+assert surefire.findtext("m:configuration/m:reuseForks", namespaces=ns) == "false"
+pom.write(sys.argv[1], encoding="UTF-8", xml_declaration=True)
+PY_SEQUENTIAL_FORKS
+  mvn -B -V -f "$stage/$fixture/pom.xml" "-Dmaven.repo.local=$repo" -Ppostgres-smoke \
+    -Dtest=FirstIsolationTest,SecondIsolationTest -Dspringtestisolation.maxCacheSlots=1 \
+    "-Dspring.datasource.url=jdbc:postgresql://127.0.0.1:$port/postgres" \
+    -Dspring.datasource.username=postgres -Dspring.datasource.password=fixture \
+    clean test | tee "$stage/$fixture-sequential.log"
+  marks="$(sed -n 's/^[[:space:]]*STI_FIXTURE /STI_FIXTURE /p' "$stage/$fixture-sequential.log")"
+  for column in 2 3 4; do
+    [[ "$(awk -v field="$column" '{print $field}' <<< "$marks" | sort -u | wc -l)" -eq 2 ]]
+  done
+  [[ "$(docker exec "$container" psql -U postgres -Atqc \
+    "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+  if find "$stage/$fixture/target/spring-test-isolation/worker" -name 'slot-*' -type f | grep -q .; then
+    echo "$fixture unexpectedly reserved cache slots without Redis" >&2
+    exit 1
+  fi
+  echo "$fixture sequential Maven: two isolated fresh JVMs, no cache slots or database leaks"
+done
