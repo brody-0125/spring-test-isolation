@@ -41,7 +41,7 @@ test {
         excludeTags 'negative', 'guard'
         includeEngines 'junit-jupiter'
     }
-    exclude '**/session/**', '**/JdbcTcIsolation*Test.class'
+    exclude '**/session/**', '**/JdbcTcIsolation*Test.class', '**/DirtyContext*Test.class'
     systemProperty 'fixture.classpath', sourceSets.test.runtimeClasspath.asPath
     if (providers.gradleProperty('jedisFixture').getOrElse('false') == 'true') {
         systemProperty 'spring.data.redis.client-type', 'jedis'
@@ -189,4 +189,13 @@ tasks.register('boundaryTimeoutTest', Test) {
     systemProperty 'springtestisolation.boundaryTimeoutMillis', '500'
     maxHeapSize = '384m'
     testLogging { events 'passed', 'failed'; showStandardStreams = true }
+}
+
+tasks.register('dirtyContextTest', Test) {
+    testClassesDirs = sourceSets.test.output.classesDirs
+    classpath = sourceSets.test.runtimeClasspath
+    include '**/DirtyContext*Test.class'
+    useJUnitPlatform { includeEngines 'junit-jupiter' }
+    maxHeapSize = '384m'
+    testLogging { events 'passed', 'failed', 'skipped'; showStandardStreams = true }
 }
