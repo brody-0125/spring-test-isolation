@@ -1,5 +1,6 @@
 package io.github.brody0125.springtestisolation;
 
+import java.util.Collection;
 import java.util.concurrent.*;
 
 /** A stuck application hook poisons the worker instead of hanging the suite forever. */
@@ -11,9 +12,11 @@ final class BoundaryCalls {
         return thread;
     });
     static void invoke(Phase phase) throws Exception {
+        invoke(phase, BoundaryState.hooks());
+    }
+    static void invoke(Phase phase, Collection<ClassBoundary> hooks) throws Exception {
         long timeout = Long.getLong("springtestisolation.boundaryTimeoutMillis", 10_000L);
         if (timeout <= 0) throw new IllegalArgumentException("boundaryTimeoutMillis must be positive");
-        var hooks = BoundaryState.hooks();
         Future<?> future = executor.submit(() -> {
             for (ClassBoundary hook : hooks) {
                 try {

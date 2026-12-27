@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Track and resume active replacement Spring contexts before test methods after method-level `@DirtiesContext`, so their hooks participate in class-boundary cleanup without resuming unrelated cached contexts again.
+
 - Reject nested tests with a distinct effective Spring context before its refresh, including property, profile and context customizer changes. Preserve inherited nested contexts.
 
 - Remove a confirmed MySQL worker database if initialization or administrator connection cleanup fails after creation. Preserve the original failure and retain the worker slot.

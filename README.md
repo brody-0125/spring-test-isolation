@@ -205,7 +205,7 @@ Default hook timeout: 10s (`springtestisolation.boundaryTimeoutMillis`). Timeout
 
 Use `WorkerStore.channel(name)` and `WorkerStore.channelPattern(pattern)` for Pub/Sub. The runtime verifies **JDBC** beans and Spring Data Redis standalone **Lettuce** and **Jedis** connection factories when Redis is explicitly attached. Check other clients yourself.
 
-Keep `@DirtiesContext` when hooks cannot undo context mutations.
+Keep `@DirtiesContext` when hooks cannot undo context mutations. When a method-level context refresh replaces the active context, the runtime tracks and resumes the replacement before the next test method; the replacement also participates in the class-boundary quiesce and reset if still active. A final dirty method does not load a context solely for cleanup.
 
 ### Oracle storage reset limitation
 
