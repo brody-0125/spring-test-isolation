@@ -25,7 +25,7 @@ import static org.junit.jupiter.api.Assertions.*;
 class OracleWorkerProvisioningTest {
     @TempDir Path directory;
 
-    @Test void grantFailureDropsOnlyTheWorkerUserAndRetainsTheSlot() throws Exception {
+    @Test void grantFailureDropsOnlyTheWorkerUserWithoutAllocatingCacheSlot() throws Exception {
         var jdbc = new Fixture();
         jdbc.fail = "GRANT";
         withDriver(jdbc, descriptor -> {
@@ -33,7 +33,7 @@ class OracleWorkerProvisioningTest {
             assertEquals(List.of("CREATE", "GRANT", "DROP"), jdbc.events);
             assertEquals(2, jdbc.adminConnections);
             assertFalse(jdbc.userPresent);
-            assertTrue(Files.exists(directory.resolve("slot-1")));
+            assertFalse(Files.exists(directory.resolve("slot-1")));
         });
     }
 

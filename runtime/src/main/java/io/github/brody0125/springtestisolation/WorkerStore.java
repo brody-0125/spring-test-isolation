@@ -11,7 +11,7 @@ import java.sql.*;
 import java.util.*;
 import redis.clients.jedis.Jedis;
 
-/** One immutable namespace per JVM. Slot files are never reused within a build. */
+/** One immutable namespace per JVM. Cache slot files are never reused within a build. */
 public final class WorkerStore implements AutoCloseable {
     private static WorkerStore instance;
     private static Throwable poison;
@@ -19,6 +19,7 @@ public final class WorkerStore implements AutoCloseable {
     final JdbcWorkerBackend jdbcBackend;
     final CacheWorkerBackend cacheBackend;
     public final String database;
+    /** Redis logical database, or -1 when no cache backend is attached. */
     public final int redisDatabase;
     public final String namespace;
     public final String jdbcUrl;
@@ -30,7 +31,7 @@ public final class WorkerStore implements AutoCloseable {
         if (poison != null) throw new IllegalStateException("Worker poisoned: subsequent tests must not execute", poison);
     }
     public static synchronized void poison(Throwable cause) { if (poison == null) poison = cause; }
-    /** Registers a shutdown hook only after allocation succeeds; failed construction keeps the slot file until build end. */
+    /** Registers a shutdown hook only after allocation succeeds; failed construction keeps any allocated cache slot file until build end. */
     public static synchronized WorkerStore get() {
         return get(new Properties());
     }
@@ -72,13 +73,8 @@ public final class WorkerStore implements AutoCloseable {
         JdbcWorkerUrls.validateAdminUrl(adminUrl);
         jdbcBackend = JdbcWorkerBackends.resolve(descriptor);
         cacheBackend = CacheWorkerBackends.resolve(descriptor);
-        int slot = 0;
-        for (int i = 1; i <= Integer.parseInt(descriptor.getProperty(InfrastructureDescriptor.CACHE_SLOTS)); i++) {
-            try { Files.createFile(file.getParent().resolve("slot-" + i)); slot = i; break; }
-            catch (FileAlreadyExistsException occupied) { /* another process owns this slot */ }
-        }
-        if (slot == 0) throw new IllegalStateException("No unused cache slots; stop the build rather than reuse a possibly dirty slot");
-        redisDatabase = slot;
+        redisDatabase = InfrastructureDescriptor.NONE_CACHE_BACKEND.equals(cacheBackend.id())
+                ? -1 : reserveCacheSlot(file);
         database = "ptk_" + UUID.randomUUID().toString().replace("-", "");
         namespace = database + ":";
         jdbcUrl = jdbcBackend.buildWorkerJdbcUrl(this, database);
@@ -92,6 +88,13 @@ public final class WorkerStore implements AutoCloseable {
         System.out.println("PTK allocated worker=" + System.getProperty("org.gradle.test.worker") + " namespace=" + namespace
                 + " run=" + descriptor.getProperty(InfrastructureDescriptor.RUN_ID) + " task=" + System.getProperty("springtestisolation.task", "standalone")
                 + " pid=" + ProcessHandle.current().pid());
+    }
+    private int reserveCacheSlot(Path file) throws java.io.IOException {
+        for (int i = 1; i <= Integer.parseInt(descriptor.getProperty(InfrastructureDescriptor.CACHE_SLOTS)); i++) {
+            try { Files.createFile(file.getParent().resolve("slot-" + i)); return i; }
+            catch (FileAlreadyExistsException occupied) { /* another process owns this slot */ }
+        }
+        throw new IllegalStateException("No unused cache slots; stop the build rather than reuse a possibly dirty slot");
     }
     static boolean postgresqlOnly() {
         return Boolean.getBoolean("springtestisolation.postgresqlOnly");

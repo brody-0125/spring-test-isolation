@@ -60,7 +60,7 @@ For Gradle, use JDK 17 or later with JUnit Platform (default, including Kotest) 
   [Testcontainers JDBC URL](#testcontainers-jdbc-jdbctc). This mode requires Docker and
   `TC_DAEMON=true`. It does not work with the PostgreSQL-only plugin marker.
 
-Redis is optional. The plugin does not provision a Redis server.
+Redis is optional. The plugin does not provision a Redis server. When no cache backend is attached, JDBC workers do not reserve cache slots and `WorkerStore.redisDatabase` is `-1` (not a Redis database). Redis-backed workers still reserve a distinct slot for the full build and never reuse it. The Maven plugin continues to validate the configured concurrent fork count against the configured slot budget.
 
 ### Maven (Surefire)
 
