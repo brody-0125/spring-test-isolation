@@ -44,6 +44,16 @@ jobs:
           path: build/evidence/nested-context/
           if-no-files-found: warn
 
+      - name: Method-level dirty context boundary
+        run: bash scripts/verify-dirty-context.sh
+      - name: Retain dirty context evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: dirty-context-evidence
+          path: build/evidence/dirty-context/
+          if-no-files-found: warn
+
       - name: MySQL worker provisioning failure cleanup
         run: |
           set -euo pipefail

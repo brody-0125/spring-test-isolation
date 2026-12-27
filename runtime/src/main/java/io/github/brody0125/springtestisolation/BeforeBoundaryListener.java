@@ -14,7 +14,14 @@ public final class BeforeBoundaryListener extends AbstractTestExecutionListener 
     @Override public void prepareTestInstance(TestContext context) { WorkerStore.healthy(); }
     @Override public void beforeTestMethod(TestContext context) throws Exception {
         WorkerStore.healthy();
-        if (context.hasApplicationContext()) verifyWorkerConnections(context);
+        if (!context.hasApplicationContext()) return;
+        try {
+            verifyWorkerConnections(context);
+            BoundaryState.adoptReplacement((ConfigurableApplicationContext) context.getApplicationContext());
+        } catch (Exception failure) {
+            WorkerStore.poison(failure);
+            throw failure;
+        }
     }
     static void rejectUnsupportedTestModel(Class<?> testClass) {
         rejectUnsupportedTestModel(testClass, null);
