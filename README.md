@@ -14,6 +14,12 @@ container in each test JVM. Redis attaches only when `spring.data.redis.host` or
 | **JDK** | 17 |
 | **Contributing** | [CONTRIBUTING.md](CONTRIBUTING.md) |
 
+## Released and development versions
+
+This README describes the current `main` branch, including changes that have not been released.
+For an installation from Maven Central, follow the [2.0.0 README](https://github.com/brody-0125/spring-test-isolation/blob/v2.0.0/README.md#quick-start-for-200).
+See the [Unreleased changelog](CHANGELOG.md#unreleased) for changes after that version.
+
 ## What it does
 
 - Runs test **classes** in parallel across Gradle workers; keeps classes and methods **sequential** inside each worker.
@@ -50,6 +56,8 @@ Version 2.0.0 changes infrastructure ownership. The Gradle plugin no longer star
 
 ## Quick start for 2.0.0
 
+The coordinates below are published on Maven Central. The version-specific guide linked above describes the released behavior; the source verification examples use the current checkout.
+
 For Gradle, use JDK 17 or later with JUnit Platform (default, including Kotest) or TestNG
 (`test { useTestNG() }`). Choose how to provide PostgreSQL:
 
@@ -60,11 +68,11 @@ For Gradle, use JDK 17 or later with JUnit Platform (default, including Kotest) 
   [Testcontainers JDBC URL](#testcontainers-jdbc-jdbctc). This mode requires Docker and
   `TC_DAEMON=true`. It does not work with the PostgreSQL-only plugin marker.
 
-Redis is optional. The plugin does not provision a Redis server. When no cache backend is attached, JDBC workers do not reserve cache slots and `WorkerStore.redisDatabase` is `-1` (not a Redis database). Redis-backed workers still reserve a distinct slot for the full build and never reuse it. The Maven plugin continues to validate the configured concurrent fork count against the configured slot budget.
+Redis is optional. The plugin does not provision a Redis server. The published 2.0.0 runtime still reserves a cache slot for a JDBC-only worker; see [unreleased source behavior](#unreleased-source-behavior) for the later change. The Maven plugin validates the configured concurrent fork count against the configured slot budget.
 
 ### Maven (Surefire)
 
-Use the `io.github.brody-0125:spring-test-isolation-maven-plugin:2.0.0` coordinate after publication to Maven Central. The plugin attaches to consumer-managed infrastructure; it does not start containers. The [Maven verification project](verification-maven/pom.xml) shows the plugin declaration and Surefire configuration. For local publication and a Docker-backed smoke run, use:
+Use the `io.github.brody-0125:spring-test-isolation-maven-plugin:2.0.0` coordinate from Maven Central. The plugin attaches to consumer-managed infrastructure; it does not start containers. The [Maven verification project](verification-maven/pom.xml) shows the plugin declaration and Surefire configuration. To verify a source checkout with local publication and a Docker-backed smoke run, use:
 
 ```bash
 VERSION=2.0.0 bash scripts/verify-maven.sh
@@ -107,14 +115,14 @@ Check the resolved suite runtime classpath and actual worker database before
 relying on isolation. The plugin does not automatically add its dependency to
 every separate test suite.
 
-For local verification before publication, publish the descriptor, runtime, and Gradle plugin to Maven Local using the repository version:
+To verify a source checkout, publish the descriptor, runtime, and Gradle plugin to Maven Local using the repository version:
 
 ```powershell
 ./gradlew :descriptor:publishToMavenLocal :runtime:publishToMavenLocal
 ./gradlew -p plugin publishToMavenLocal
 ```
 
-Coordinates for 2.0.0 (available from Maven Central after publication):
+Coordinates for 2.0.0 (available from Maven Central):
 
 | | Value |
 |---|---|
@@ -159,7 +167,7 @@ isolatedTests {
 }
 ```
 
-In a multi-project Gradle build, projects using the same isolation plugin marker share a build service. Their effective `jdbcBackend`, `cacheBackend`, and `maxCacheSlots` settings must agree; conflicting settings fail during build configuration and identify the two projects. Different `workers` counts are allowed. The PostgreSQL-only marker uses its own service.
+In a multi-project Gradle build, projects using the same isolation plugin marker share a build service. Use matching effective `jdbcBackend`, `cacheBackend`, and `maxCacheSlots` settings in 2.0.0; the published plugin does not reject all conflicting settings before tests start. The PostgreSQL-only marker uses its own service. The [unreleased source behavior](#unreleased-source-behavior) adds an explicit configuration check.
 
 Point tests at a dedicated test server (application properties, `@SpringBootTest`, or JVM args). The runtime clears worker storage between classes; do not use production data. Empty `spring.datasource.url` fails before test bodies run. `redis.connection.*` alone does not attach Redis.
 
@@ -226,6 +234,15 @@ Run `bash scripts/verify-oracle-foreign-keys.sh` against the repository's Oracle
 child tables, verifies the failure of a populated cycle without disabling
 constraints, checks worker user teardown, and tests rejection of the next
 class after a failed boundary. This targeted check requires Docker and Bash.
+
+## Unreleased source behavior
+
+The following fixes are present on `main` but not in the published 2.0.0 artifacts:
+
+- JDBC-only workers with no attached cache backend no longer reserve Redis cache slots. `WorkerStore.redisDatabase` is `-1` for such a worker. Redis-backed workers still reserve distinct slots for the full build and never reuse them.
+- Gradle subprojects sharing an isolation service must agree on the effective `jdbcBackend`, `cacheBackend`, and `maxCacheSlots`. Conflicting settings fail during build configuration and identify the projects before test workers start. Different `workers` counts are allowed; the PostgreSQL-only marker uses its own service.
+
+See [Unreleased](CHANGELOG.md#unreleased). For published 2.0.0 behavior, use the [tagged documentation](https://github.com/brody-0125/spring-test-isolation/blob/v2.0.0/README.md).
 
 ## Develop in this repository
 
