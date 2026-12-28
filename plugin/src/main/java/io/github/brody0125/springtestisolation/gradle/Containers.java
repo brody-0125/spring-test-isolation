@@ -12,6 +12,7 @@ import java.util.*;
 /** Build-owned descriptor directory. */
 public abstract class Containers implements BuildService<Containers.Parameters>, AutoCloseable {
     public interface Parameters extends BuildServiceParameters {
+        Property<String> getOwnerProject();
         Property<String> getJdbcBackend();
         Property<String> getCacheBackend();
         Property<Integer> getMaxCacheSlots();

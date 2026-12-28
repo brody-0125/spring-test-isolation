@@ -19,7 +19,11 @@ abstract class IsolationTest {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void storesTheSameKeyInItsOwnDatabase() {
+    void storesTheSameKeyInItsOwnDatabase() throws java.io.IOException {
+        String entryCanary = System.getProperty("sti.fixture.entryCanary");
+        if (entryCanary != null) {
+            java.nio.file.Files.writeString(java.nio.file.Path.of(entryCanary), "entered");
+        }
         String database = jdbc.queryForObject("select current_database()", String.class);
         assertTrue(database != null && database.startsWith("ptk_"), "Expected a worker database");
         String marker = getClass().getSimpleName();

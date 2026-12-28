@@ -149,6 +149,15 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
             throw new GradleException("PostgreSQL-only isolation injects its own test runtime; "
                     + "remove the explicit spring-test-isolation-runtime dependency or use the default plugin");
     }
+    static void validateSharedSetting(String owner, String project, String name, Object first, Object current) {
+        if (!first.equals(current)) {
+            throw new GradleException("Conflicting Spring Test Isolation settings: "
+                    + owner + " declares " + name + "=" + first + ", but "
+                    + project + " declares " + name + "=" + current
+                    + ". Projects sharing an isolation service must use the same effective settings.");
+        }
+    }
+
     protected boolean postgresOnly() { return false; }
 
     @Override public void apply(Project project) {
@@ -164,10 +173,27 @@ public class IsolatedTestsPlugin implements Plugin<Project> {
                 ? "spring-test-isolation-postgresql-only" : "spring-test-isolation-containers";
         Provider<Containers> service = project.getGradle().getSharedServices()
                 .registerIfAbsent(serviceName, Containers.class, spec -> {
+                    spec.getParameters().getOwnerProject().set(project.getPath());
                     spec.getParameters().getJdbcBackend().set(options.getJdbcBackend());
                     spec.getParameters().getCacheBackend().set(options.getCacheBackend());
                     spec.getParameters().getMaxCacheSlots().set(options.getMaxCacheSlots());
                 });
+        // Compare effective options after all projects have configured their extensions.
+        // Read the registration parameters without creating the service or its descriptor.
+        project.getGradle().projectsEvaluated(gradle -> {
+            var registered = (Containers.Parameters) gradle.getSharedServices().getRegistrations()
+                    .getByName(serviceName).getParameters();
+            String owner = registered.getOwnerProject().get();
+            if (owner.equals(project.getPath())) return;
+            validateSharedSetting(owner, project.getPath(), "jdbcBackend",
+                    registered.getJdbcBackend().get(), options.getJdbcBackend().get());
+            validateSharedSetting(owner, project.getPath(), "cacheBackend",
+                    registered.getCacheBackend().get(), options.getCacheBackend().get());
+            int defaultSlots = Integer.parseInt(InfrastructureVersions.MAX_WORKER_SLOTS);
+            validateSharedSetting(owner, project.getPath(), "maxCacheSlots",
+                    registered.getMaxCacheSlots().getOrElse(defaultSlots),
+                    options.getMaxCacheSlots().getOrElse(defaultSlots));
+        });
         project.getTasks().withType(Test.class).configureEach(test -> {
             test.useJUnitPlatform();
             test.systemProperty("springtestisolation.task", test.getPath());
