@@ -131,6 +131,12 @@ tasks.named('test') {
 }
 GRADLE
 done
+# A distinct buildscript classpath forces separate plugin classloaders, as in
+# a mixed Java/Kotlin multi-project build. The canary jar has no executable code.
+mkdir -p "$multi/b/classloader-canary"
+printf 'fixture\n' > "$multi/b/classloader-canary/marker.txt"
+jar cf "$multi/b/classloader-canary.jar" -C "$multi/b/classloader-canary" marker.txt
+sed -i "1i buildscript { dependencies { classpath files('classloader-canary.jar') } }" "$multi/b/build.gradle"
 multi_gradle=( "$root/gradlew" -g "$tmp/multi-gradle-home" -p "$multi" :a:test :b:test
   --max-workers=2 --configuration-cache --rerun-tasks --console=plain )
 for conflict in jdbc jdbcReverse slots; do
