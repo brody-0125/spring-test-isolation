@@ -7,7 +7,7 @@ mysql_container=
 cleanup() {
   local result=$? home
   # Gradle daemons can still write into the fixture caches after the client exits.
-  for home in "$tmp/full-gradle-home" "$tmp/postgres-only-gradle-home" "$tmp/consumer-gradle-home"; do
+  for home in "$tmp/full-gradle-home" "$tmp/postgres-only-gradle-home" "$tmp/consumer-gradle-home" "$tmp/multi-gradle-home"; do
     if [[ -d "$home/daemon" ]]; then
       "$root/gradlew" -g "$home" --stop >/dev/null || result=1
     fi
@@ -97,6 +97,80 @@ verify_consumer() {
 }
 
 verify_consumer "$tmp/consumer" full
+# Exercise the actual staged marker in a multi-project consumer. A conflict
+# must prevent both selected test tasks from entering their test bodies.
+multi="$tmp/multi"
+mkdir -p "$multi"
+cp "$root/verification-gradle-consumer/settings.gradle" "$multi/settings.gradle"
+printf "\ninclude 'a', 'b'\n" >> "$multi/settings.gradle"
+for project in a b; do
+  cp -R "$root/verification-gradle-consumer" "$multi/$project"
+  rm "$multi/$project/settings.gradle"
+  # These fixtures use real JDBC and no mocks; avoid requiring dynamic agent attachment.
+  mkdir -p "$multi/$project/src/test/resources/mockito-extensions"
+  printf 'mock-maker-subclass\n' > "$multi/$project/src/test/resources/mockito-extensions/org.mockito.plugins.MockMaker"
+  cat >> "$multi/$project/build.gradle" <<'GRADLE'
+
+def conflict = providers.gradleProperty('stiFixtureConflict').getOrElse('')
+isolatedTests {
+    workers = project.name == 'a' ? 1 : 2
+    if (project.name == 'b') {
+        jdbcBackend = 'postgresql'
+        maxCacheSlots = 255
+    }
+    if ((project.name == 'b' && conflict == 'jdbc') ||
+            (project.name == 'a' && conflict == 'jdbcReverse')) {
+        jdbcBackend = 'mysql'
+    }
+    if (project.name == 'b' && conflict == 'slots') {
+        maxCacheSlots = 2
+    }
+}
+tasks.named('test') {
+    systemProperty 'sti.fixture.entryCanary', project.layout.projectDirectory.file('entry-canary').asFile.absolutePath
+}
+GRADLE
+done
+# A distinct buildscript classpath forces separate plugin classloaders, as in
+# a mixed Java/Kotlin multi-project build. The canary jar has no executable code.
+mkdir -p "$multi/b/classloader-canary"
+printf 'fixture\n' > "$multi/b/classloader-canary/marker.txt"
+jar cf "$multi/b/classloader-canary.jar" -C "$multi/b/classloader-canary" marker.txt
+sed -i "1i buildscript { dependencies { classpath files('classloader-canary.jar') } }" "$multi/b/build.gradle"
+multi_gradle=( "$root/gradlew" -g "$tmp/multi-gradle-home" -p "$multi" :a:test :b:test
+  --max-workers=2 --configuration-cache --rerun-tasks --console=plain )
+for conflict in jdbc jdbcReverse slots; do
+  rm -f "$multi/a/entry-canary" "$multi/b/entry-canary"
+  if "${multi_gradle[@]}" "-PstiFixtureConflict=$conflict" >"$tmp/multi-$conflict.log" 2>&1; then
+    echo "Expected conflicting multi-project configuration to fail: $conflict" >&2
+    exit 1
+  fi
+  grep -F 'Conflicting Spring Test Isolation settings: :a declares' "$tmp/multi-$conflict.log"
+  grep -F 'but :b declares' "$tmp/multi-$conflict.log"
+  [[ ! -e "$multi/a/entry-canary" && ! -e "$multi/b/entry-canary" ]]
+  if grep -Eq '^> Task :[ab]:test( |$)' "$tmp/multi-$conflict.log"; then
+    echo "A test task started before rejecting a conflicting shared service configuration" >&2
+    exit 1
+  fi
+done
+for attempt in 1 2; do
+  rm -f "$multi/a/entry-canary" "$multi/b/entry-canary"
+  "${multi_gradle[@]}" | tee "$tmp/multi-valid-$attempt.log"
+  [[ -f "$multi/a/entry-canary" && -f "$multi/b/entry-canary" ]]
+  [[ "$(docker exec "$container" psql -U postgres -Atqc \
+    "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+done
+grep -F 'Configuration cache entry reused.' "$tmp/multi-valid-2.log"
+# The PostgreSQL-only marker owns a separate service, so different slot
+# settings between markers must not be treated as a shared-service conflict.
+sed -i "s/spring-test-isolation' version/spring-test-isolation-postgresql' version/" "$multi/b/build.gradle"
+rm -f "$multi/a/entry-canary" "$multi/b/entry-canary"
+"${multi_gradle[@]}" -PstiFixtureConflict=slots | tee "$tmp/multi-separate-markers.log"
+[[ -f "$multi/a/entry-canary" && -f "$multi/b/entry-canary" ]]
+[[ "$(docker exec "$container" psql -U postgres -Atqc \
+  "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+echo 'Multi-project Gradle: conflicts rejected before test entry; equivalent defaults, distinct worker counts and separate plugin markers passed'
+
 # Record the consumer's resolved graphs separately from the producer's project dependencies.
 gradle_report=( "$root/gradlew" -g "$tmp/consumer-gradle-home" -p "$tmp/consumer"
   --no-configuration-cache --console=plain )

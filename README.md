@@ -159,6 +159,8 @@ isolatedTests {
 }
 ```
 
+In a multi-project Gradle build, projects using the same isolation plugin marker share a build service. Their effective `jdbcBackend`, `cacheBackend`, and `maxCacheSlots` settings must agree; conflicting settings fail during build configuration and identify the two projects. Different `workers` counts are allowed. The PostgreSQL-only marker uses its own service.
+
 Point tests at a dedicated test server (application properties, `@SpringBootTest`, or JVM args). The runtime clears worker storage between classes; do not use production data. Empty `spring.datasource.url` fails before test bodies run. `redis.connection.*` alone does not attach Redis.
 
 ```properties

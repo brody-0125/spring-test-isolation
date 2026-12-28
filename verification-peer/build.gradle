@@ -2,9 +2,17 @@ plugins { id 'io.github.brody-0125.spring-test-isolation' }
 apply from: '../verification/dependencies.gradle'
 sourceSets.test.java.srcDir '../verification/src/test/java'
 sourceSets.test.resources.srcDir '../verification/src/test/resources'
-isolatedTests { workers = 2 }
+// Both verification modules share the same isolation service even when only
+// :verification:test is selected by the MySQL or Oracle verification scripts.
+def jdbcBackendName = providers.gradleProperty('jdbcBackend').getOrElse('postgresql')
+isolatedTests {
+    workers = 2
+    jdbcBackend = jdbcBackendName
+    maxCacheSlots = rootProject.cacheInfrastructure.maxWorkerSlots.toInteger()
+}
 io.github.brody0125.springtestisolation.gradle.ConsumerInfrastructure.install(project)
 test {
+    systemProperty 'jdbc.backend', jdbcBackendName
     useJUnitPlatform { excludeTags 'negative', 'guard' }
     systemProperty 'fixture.classpath', sourceSets.test.runtimeClasspath.asPath
     maxHeapSize = '384m'

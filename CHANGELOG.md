@@ -17,6 +17,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Reject incompatible JDBC backend, cache backend, and cache slot settings across Gradle subprojects that share an isolation service, before starting test workers. Share the descriptor argument provider across plugin classloaders.
+
 - Avoid reserving Redis cache slots for workers with no attached cache backend, so sequential JDBC-only JVMs do not exhaust the cache slot budget.
 
 - Track and resume active replacement Spring contexts before test methods after method-level `@DirtiesContext`, so their hooks participate in class-boundary cleanup without resuming unrelated cached contexts again.
