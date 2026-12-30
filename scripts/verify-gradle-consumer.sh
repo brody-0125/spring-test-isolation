@@ -237,6 +237,39 @@ grep -RFq 'PostgreSQL-only isolation cannot attach Redis' "$tmp/postgres-only/bu
   "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
 echo 'PostgreSQL-only Gradle: lean build and worker classpaths, two isolated workers, cleanup and cache reuse'
 
+# Boot 3.5.1's default JDBC slice replaces an ordinary external DataSource with
+# an embedded H2 database. Keep the isolation guard and test the explicit opt-out.
+slice_gradle=( "$root/gradlew" -g "$tmp/postgres-only-gradle-home" -p "$tmp/postgres-only"
+  test --max-workers=2 --rerun-tasks --console=plain )
+export STI_FIXTURE_SLICE_PEER_DIR="$tmp/slice-default"
+mkdir "$STI_FIXTURE_SLICE_PEER_DIR"
+if "${slice_gradle[@]}" -PstiFixtureJdbcSlice=DefaultJdbcSlice >"$tmp/slice-default.log" 2>&1; then
+  echo 'Default JDBC slice unexpectedly bypassed the isolation guard' >&2
+  exit 1
+fi
+for class in FirstDefaultJdbcSliceTest SecondDefaultJdbcSliceTest; do
+  result="$tmp/postgres-only/build/test-results/test/TEST-example.$class.xml"
+  grep -Fq 'Connection bean violates worker isolation: dataSource' "$result"
+  grep -Fq 'DataSource bypasses worker database' "$result"
+  [[ ! -e "$STI_FIXTURE_SLICE_PEER_DIR/$class.entered" ]]
+done
+# Both failures must originate in independent worker JVMs, rather than a poisoned successor.
+[[ "$(sed -n 's/.*PTK allocated .* pid=\([0-9]*\).*/\1/p' "$tmp/slice-default.log" | sort -u | wc -l)" -eq 2 ]]
+[[ "$(docker exec "$container" psql -U postgres -Atqc \
+  "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+for variant in ExternalJdbcSlice FullContext; do
+  export STI_FIXTURE_SLICE_PEER_DIR="$tmp/slice-$variant"
+  mkdir "$STI_FIXTURE_SLICE_PEER_DIR"
+  "${slice_gradle[@]}" "-PstiFixtureJdbcSlice=$variant" | tee "$tmp/slice-$variant.log"
+  slice_marks="$(sed -n 's/^[[:space:]]*STI_JDBC_SLICE /STI_JDBC_SLICE /p' "$tmp/slice-$variant.log")"
+  for field in 2 3 4; do
+    [[ "$(awk -v f="$field" '{print $f}' <<< "$slice_marks" | sort -u | wc -l)" -eq 2 ]]
+  done
+  [[ "$(docker exec "$container" psql -U postgres -Atqc \
+    "select count(*) from pg_database where left(datname, 4) = 'ptk_'")" = 0 ]]
+done
+echo 'Boot JDBC slice: default replacement rejected before both test bodies; opt-out and full context isolate committed rows'
+
 # The separate JVM suite does not implicitly inherit the default runtime.
 # Run it first in each mode, without resolving the default test task.
 verify_suite_boundary() {
