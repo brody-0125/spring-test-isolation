@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Document and verify the explicit DataSource replacement opt-out for Spring Boot 3.5.1 JDBC slices using an ordinary PostgreSQL worker URL.
+
 - Document the Oracle storage reset limitation for enabled foreign keys and add targeted Oracle 21c XE verification.
 
 - Document the Gradle suite runtime dependency boundary and verify explicit runtime-only inheritance for independent test suites.

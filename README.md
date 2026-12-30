@@ -182,6 +182,34 @@ spring.datasource.password=secret
 
 This repository’s `verification/build.gradle` is a full example: it starts PostgreSQL and Redis with Testcontainers and injects those properties.
 
+### Spring Boot JDBC test slices
+
+With Spring Boot 3.5.1, `@JdbcTest` uses
+[`Replace.NON_TEST`](https://docs.spring.io/spring-boot/3.5/api/java/org/springframework/boot/test/autoconfigure/jdbc/AutoConfigureTestDatabase.Replace.html#NON_TEST) by default.
+For a plain external PostgreSQL URL and an embedded database such as H2 on the
+test classpath, Boot can replace the worker DataSource with an embedded one.
+Spring Test Isolation rejects that connection before the test body rather than
+silently letting the test use a different database.
+
+Keep Boot's DataSource replacement disabled for a slice intended to use an
+isolated PostgreSQL worker:
+
+```java
+import org.springframework.boot.test.autoconfigure.jdbc.AutoConfigureTestDatabase;
+import org.springframework.boot.test.autoconfigure.jdbc.JdbcTest;
+
+@JdbcTest
+@AutoConfigureTestDatabase(replace = AutoConfigureTestDatabase.Replace.NONE)
+class RepositoryTest {
+    // Repository tests use the configured worker DataSource.
+}
+```
+
+This applies to the ordinary PostgreSQL URL case verified with the
+PostgreSQL-only Gradle plugin. It does not establish support for every Boot test
+slice, `@ServiceConnection`, or Testcontainers JDBC URL. Do not disable the
+isolation connection guard to work around an embedded DataSource replacement.
+
 ### Testcontainers JDBC (`jdbc:tc:`)
 
 With the default Gradle plugin, a `jdbc:tc:postgresql:` URL requires Docker and must include

@@ -141,3 +141,15 @@ if (providers.gradleProperty('stiFixtureMysqlAuthority').isPresent()) {
         filter { includeTestsMatching 'example.*MysqlAuthorityTest' }
     }
 }
+
+// A Boot JDBC slice with H2 on its classpath must explicitly retain the worker DataSource.
+def jdbcSliceProbe = providers.gradleProperty('stiFixtureJdbcSlice')
+if (jdbcSliceProbe.isPresent()) {
+    sourceSets.test.java.setSrcDirs(['src/jdbcSliceProbe/java'])
+    sourceSets.test.resources.setSrcDirs(['src/jdbcSliceProbe/resources'])
+    dependencies.add('testRuntimeOnly', 'com.h2database:h2')
+    tasks.named('test') {
+        include "**/*${jdbcSliceProbe.get()}Test.class"
+        systemProperty 'sti.fixture.slicePeerDir', providers.environmentVariable('STI_FIXTURE_SLICE_PEER_DIR').get()
+    }
+}
