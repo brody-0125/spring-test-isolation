@@ -247,6 +247,21 @@ Use `WorkerStore.channel(name)` and `WorkerStore.channelPattern(pattern)` for Pu
 
 Keep `@DirtiesContext` when hooks cannot undo context mutations. When a method-level context refresh replaces the active context, the runtime tracks and resumes the replacement before the next test method; the replacement also participates in the class-boundary quiesce and reset if still active. A final dirty method does not load a context solely for cleanup.
 
+### PostgreSQL temporary tables
+
+PostgreSQL ties a temporary table to the physical connection that created it.
+Returning a connection to a pool can leave the table in place. Before the
+class ends, drop the table on its owning connection or use
+[`ON COMMIT DROP`](https://www.postgresql.org/docs/16/sql-createtable.html)
+inside an explicit transaction and commit it. With autocommit, the table
+would disappear as soon as the `CREATE TABLE` statement finishes.
+
+The runtime resets storage on a separate connection. The unreleased
+runtime reports the name of any blocking temporary table and stops before
+truncating ordinary tables. This check also applies to a temporary table
+named after a migration history table. The class boundary poisons the
+worker so the next test cannot reuse that session's state.
+
 ### Oracle storage reset limitation
 
 The Oracle backend truncates ordinary worker tables individually. Oracle 21c

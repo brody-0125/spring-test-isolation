@@ -43,6 +43,62 @@ class JdbcTcIsolationCleanupTest {
         assertFalse(hasWorkerDatabase(store), "the script-only worker database must also be dropped");
     }
 
+    @Test void refusesRetainedPostgresTempTablesBeforeTruncatingWorkerData() throws Exception {
+        String url = System.getProperty("spring.datasource.url", "");
+        assumeTrue(url.startsWith("jdbc:tc:postgresql:") || url.startsWith("jdbc:postgresql:"));
+        var descriptor = Path.of(System.getProperty("springtestisolation.descriptor"));
+        var overlay = new Properties();
+        overlay.setProperty(InfrastructureDescriptor.CACHE_BACKEND, InfrastructureDescriptor.NONE_CACHE_BACKEND);
+        var store = new WorkerStore(descriptor, overlay);
+        try (store) {
+            try (var owner = store.openWorkerJdbc(); var sql = owner.createStatement()) {
+                sql.execute("CREATE SCHEMA pg1toast_events");
+                sql.execute("CREATE TABLE pg1toast_events.probe (id int GENERATED ALWAYS AS IDENTITY)");
+                sql.execute("INSERT INTO pg1toast_events.probe DEFAULT VALUES");
+                sql.execute("CREATE TABLE public.flyway_schema_history (id int)");
+                sql.execute("INSERT INTO public.flyway_schema_history VALUES (1)");
+                sql.execute("CREATE TEMP TABLE scratch (id int) ON COMMIT PRESERVE ROWS");
+                sql.execute("INSERT INTO scratch VALUES (1)");
+
+                var failure = assertThrows(SQLException.class, store::reset);
+                assertEquals("0A000", failure.getSQLState());
+                assertTrue(failure.getMessage().contains("scratch"), failure::getMessage);
+                assertTrue(failure.getMessage().contains("ON COMMIT DROP"));
+                try (var rows = sql.executeQuery("SELECT (SELECT count(*) FROM pg1toast_events.probe), "
+                        + "(SELECT count(*) FROM scratch)")) {
+                    assertTrue(rows.next());
+                    assertEquals(1, rows.getInt(1));
+                    assertEquals(1, rows.getInt(2));
+                }
+                sql.execute("DROP TABLE scratch");
+                sql.execute("CREATE TEMP TABLE flyway_schema_history (id int)");
+                var shadow = assertThrows(SQLException.class, store::reset);
+                assertTrue(shadow.getMessage().contains("flyway_schema_history"), shadow::getMessage);
+            }
+            // Exercise the store directly, not a runner that has already been poisoned.
+            store.reset();
+            try (var owner = store.openWorkerJdbc(); var sql = owner.createStatement()) {
+                owner.setAutoCommit(false);
+                sql.execute("CREATE TEMP TABLE scratch (id int) ON COMMIT DROP");
+                sql.execute("INSERT INTO scratch VALUES (1)");
+                owner.commit();
+                owner.setAutoCommit(true);
+                store.reset();
+                try (var rows = sql.executeQuery("SELECT (SELECT count(*) FROM pg1toast_events.probe), "
+                        + "(SELECT count(*) FROM public.flyway_schema_history)")) {
+                    assertTrue(rows.next());
+                    assertEquals(0, rows.getInt(1));
+                    assertEquals(1, rows.getInt(2));
+                }
+                try (var rows = sql.executeQuery("INSERT INTO pg1toast_events.probe DEFAULT VALUES RETURNING id")) {
+                    assertTrue(rows.next());
+                    assertEquals(1, rows.getInt(1));
+                }
+            }
+        }
+        assertFalse(hasWorkerDatabase(store));
+    }
+
     private void assertInitScope(WorkerStore store, boolean callback) throws SQLException {
         try (var admin = store.openAdminJdbc(); var worker = store.openWorkerJdbc()) {
             assertCatalogAndMarkers(admin, "ptk_tc_admin", true, callback);
