@@ -28,7 +28,7 @@ See the [Unreleased changelog](CHANGELOG.md#unreleased) for changes after that v
   ACL user, and Pub/Sub namespace. The Gradle Build Service owns the descriptor for allocation,
   poison, and cleanup, not the container lifecycle.
 - Reuses Spring contexts via TestContext when the same configuration stays open across classes; [spring-test-smart-context](https://github.com/seregamorph/spring-test-smart-context) orders classes and closes contexts after the last class in a configuration group. Suites that apply `@DirtiesContext` on every class (for example `AFTER_CLASS` on a shared base) should not expect context-reuse savings; per-worker storage isolation and class-boundary reset still apply.
-- Clears worker storage between classes (`TRUNCATE` / `FLUSHDB`), runs application `ClassBoundary` hooks, and **poisons** the worker on cleanup or policy failures.
+- Truncates ordinary worker tables and clears the attached Redis DB between classes, runs application `ClassBoundary` hooks, and **poisons** the worker on cleanup or policy failures.
 
 Unsupported: `@Nested` with its own context, `@ContextHierarchy`, Redis Cluster/Sentinel (wontfix for test isolation — [decision note](docs/redis-cluster-sentinel-decision.md)). `@Nested` that inherits the enclosing class context is supported; nested classes share worker storage until the enclosing class ends. Supported runners: JUnit Jupiter (default), TestNG (`useTestNG()`), Kotest on JUnit Platform (`kotest-runner-junit5`). TestNG parallel data providers (`@DataProvider(parallel = true)`) are rejected before the provider runs. The standalone Kotest Gradle plugin is unsupported.
 
@@ -171,7 +171,7 @@ isolatedTests {
 
 In a multi-project Gradle build, projects using the same isolation plugin marker share a build service. Use matching effective `jdbcBackend`, `cacheBackend`, and `maxCacheSlots` settings in 2.0.0; the published plugin does not reject all conflicting settings before tests start. The PostgreSQL-only marker uses its own service. The [unreleased source behavior](#unreleased-source-behavior) adds an explicit configuration check.
 
-Point tests at a dedicated test server (application properties, `@SpringBootTest`, or JVM args). The runtime clears worker storage between classes; do not use production data. Empty `spring.datasource.url` fails before test bodies run. `redis.connection.*` alone does not attach Redis.
+Point tests at a dedicated test server (application properties, `@SpringBootTest`, or JVM args). The runtime resets worker tables and the attached Redis DB between classes; do not use production data. Empty `spring.datasource.url` fails before test bodies run. `redis.connection.*` alone does not attach Redis.
 
 ```properties
 spring.datasource.url=jdbc:postgresql://localhost:5432/postgres
@@ -282,6 +282,25 @@ before V1.
 A reset keeps `flyway_schema_history` but clears ordinary rows. Flyway does
 not replay an applied migration just to reload seed data. Restore any rows
 you need in a `ClassBoundary.reset()` hook or in the test setup.
+
+### PostgreSQL materialized views
+
+A successful reset does not refresh [materialized views](https://www.postgresql.org/docs/16/rules-materializedviews.html).
+An ordinary view reads the cleared table. A materialized view can still
+return the previous class’s rows, even over a new connection to the same
+worker database.
+
+If a test reads a materialized view, refresh it on the worker connection
+after resetting and reseeding its source tables, before the next read.
+For example, run `REFRESH MATERIALIZED VIEW saved_report` in the next
+test’s setup. If you use a `ClassBoundary.reset()` hook, restore the seed
+data before refreshing the view in that hook. The application chooses
+which views to refresh and in what order.
+
+The [PostgreSQL fixture](verification/src/test/java/example/JdbcTcIsolationMaterializedViewTest.java)
+compares the table and both views before and after reset, then refreshes
+the materialized view. Run it with
+`./gradlew :verification:jdbcTcTest --tests example.JdbcTcIsolationMaterializedViewTest`.
 
 ### PostgreSQL temporary tables
 
