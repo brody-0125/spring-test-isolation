@@ -44,7 +44,7 @@ public final class JdbcWorkerUrls {
             if (base.startsWith("jdbc:mysql://") && slash == "jdbc:mysql://".length() - 1) {
                 return base + "/" + databaseName + suffix;
             }
-            if (slash < 0 && base.startsWith(POSTGRESQL_PREFIX) && base.length() > POSTGRESQL_PREFIX.length()) {
+            if (slash < 0 && base.startsWith(POSTGRESQL_PREFIX)) {
                 return POSTGRESQL_PREFIX + databaseName + suffix;
             }
             return base.substring(0, slash + 1) + databaseName + suffix;
