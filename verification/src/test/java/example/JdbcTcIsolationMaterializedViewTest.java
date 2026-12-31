@@ -1,17 +1,28 @@
 package example;
 
+import io.github.brody0125.springtestisolation.IsolationCustomizerFactory;
 import io.github.brody0125.springtestisolation.WorkerStore;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
+import org.springframework.context.support.GenericApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
+import org.springframework.test.context.MergedContextConfiguration;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 @EnabledIfSystemProperty(named = "jdbc.backend", matches = "postgresql")
 class JdbcTcIsolationMaterializedViewTest {
     @Test void workerResetDoesNotRefreshMaterializedViews() throws Exception {
-        var store = WorkerStore.get();
+        // This may be the first test in the worker. Let Spring select the cache from the JDBC fixture's environment.
+        WorkerStore store;
+        try (var context = new GenericApplicationContext()) {
+            var merged = new MergedContextConfiguration(getClass(), null, null, null, null);
+            new IsolationCustomizerFactory().createContextCustomizer(getClass(), List.of())
+                    .customizeContext(context, merged);
+            store = context.getBeanFactory().getBean(WorkerStore.class);
+        }
         // Each operation opens a new connection to the same worker database.
         var jdbc = new JdbcTemplate(new DriverManagerDataSource(
                 store.jdbcUrl, store.username(), store.password()));
