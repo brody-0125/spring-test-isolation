@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Explain why worker isolation rejects static member test classes instead of suggesting that they inherit a JUnit `@Nested` context.
+
 - Reset PostgreSQL tables in user schemas such as `pg1toast_events`. The previous filter treated the underscore in `pg_toast` as a wildcard and left rows and identity counters behind between test classes.
 
 - Preserve the pgJDBC prefix and connection options when deriving a worker URL from a short PostgreSQL URL with no database name (for example, `jdbc:postgresql:?connectTimeout=5`).

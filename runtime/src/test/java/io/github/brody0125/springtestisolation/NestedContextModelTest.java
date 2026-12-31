@@ -43,6 +43,29 @@ class NestedContextModelTest {
         class ExplicitContext {}
     }
 
+    @ContextConfiguration(classes = App.class)
+    static class StaticMember {}
+
+    @Test void listenerRejectsStaticMemberBeforeLoadingTheContext() {
+        var test = BootstrapUtils.resolveTestContextBootstrapper(StaticMember.class).buildTestContext();
+        var error = assertThrows(IllegalStateException.class,
+                () -> new BeforeBoundaryListener().beforeTestClass(test));
+        assertTrue(error.getMessage().contains("Static member test classes"));
+        assertTrue(error.getMessage().contains("top-level class"));
+        assertFalse(test.hasApplicationContext());
+    }
+
+    @Test void earlyCustomizerReportsTheSameStaticMemberRestriction() {
+        try (var context = new GenericApplicationContext()) {
+            var customizer = new IsolationCustomizerFactory().createContextCustomizer(StaticMember.class, List.of());
+            var error = assertThrows(IllegalStateException.class,
+                    () -> customizer.customizeContext(context, merged(StaticMember.class)));
+            assertTrue(error.getMessage().contains("Static member test classes"));
+            assertTrue(error.getMessage().contains("top-level class"));
+            assertFalse(context.isActive());
+        }
+    }
+
     @Test void inheritedEffectiveConfigurationIsAccepted() {
         assertEquals(merged(Outer.class), merged(Outer.Inherited.class));
         assertDoesNotThrow(() -> BeforeBoundaryListener.rejectUnsupportedTestModel(Outer.Inherited.class));

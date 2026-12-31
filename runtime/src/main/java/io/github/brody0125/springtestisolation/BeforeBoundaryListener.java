@@ -34,7 +34,11 @@ public final class BeforeBoundaryListener extends AbstractTestExecutionListener 
             }
         }
         if (!testClass.isMemberClass()) return;
-        if (Modifier.isStatic(testClass.getModifiers()) || declaresOwnContext(testClass)) {
+        if (Modifier.isStatic(testClass.getModifiers())) {
+            throw new IllegalStateException("Static member test classes are not supported with worker isolation. "
+                    + "Move the test to a top-level class.");
+        }
+        if (declaresOwnContext(testClass)) {
             throw new IllegalStateException("@Nested test classes must inherit the enclosing class context");
         }
         // The Spring cache key includes properties, profiles and customizers, not just annotations.
