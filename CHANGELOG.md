@@ -19,6 +19,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Preserve the pgJDBC prefix and connection options when deriving a worker URL from a short PostgreSQL URL with no database name (for example, `jdbc:postgresql:?connectTimeout=5`).
+
 - Reject incompatible JDBC backend, cache backend, and cache slot settings across Gradle subprojects that share an isolation service, before starting test workers. Share the descriptor argument provider across plugin classloaders.
 
 - Avoid reserving Redis cache slots for workers with no attached cache backend, so sequential JDBC-only JVMs do not exhaust the cache slot budget.

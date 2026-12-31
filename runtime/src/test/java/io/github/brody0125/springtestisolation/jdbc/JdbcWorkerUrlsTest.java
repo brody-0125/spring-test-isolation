@@ -53,6 +53,20 @@ class JdbcWorkerUrlsTest {
         assertEquals("5", parsed.getProperty("connectTimeout"));
     }
 
+    @Test void postgresEmptyShortUrlSelectsWorkerDatabase() throws Exception {
+        String worker = JdbcWorkerUrls.withDatabaseName("jdbc:postgresql:", "ptk_worker");
+        assertEquals("jdbc:postgresql:ptk_worker", worker);
+        assertPostgresEndpoint(worker, "localhost", "5432");
+    }
+
+    @Test void postgresEmptyShortUrlRetainsEndpointOptions() throws Exception {
+        String query = "?PGHOST=127.0.0.1&PGPORT=55432&connectTimeout=5";
+        String worker = JdbcWorkerUrls.withDatabaseName("jdbc:postgresql:" + query, "ptk_worker");
+        assertEquals("jdbc:postgresql:ptk_worker" + query, worker);
+        var parsed = assertPostgresEndpoint(worker, "127.0.0.1", "55432");
+        assertEquals("5", parsed.getProperty("connectTimeout"));
+    }
+
     @Test void postgresDefaultHostUrlSelectsWorkerDatabase() throws Exception {
         assertDefaultHostWorker("", null);
     }
