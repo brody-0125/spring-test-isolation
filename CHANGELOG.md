@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Explain why setting `spring.flyway.enabled=true` does not run migrations on isolated PostgreSQL workers and how to migrate the worker database explicitly.
+
 - Document and verify the explicit DataSource replacement opt-out for Spring Boot 3.5.1 JDBC slices using an ordinary PostgreSQL worker URL.
 
 - Document the Oracle storage reset limitation for enabled foreign keys and add targeted Oracle 21c XE verification.
