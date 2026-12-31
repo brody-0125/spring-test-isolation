@@ -66,7 +66,8 @@ public final class PostgreSqlJdbcWorkerBackend implements JdbcWorkerBackend {
         try (Connection c = store.openWorkerJdbc(); Statement s = c.createStatement()) {
             try (ResultSet rows = s.executeQuery(
                     "SELECT schemaname, tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') "
-                            + "AND schemaname NOT LIKE 'pg_toast%' AND tablename NOT IN ('flyway_schema_history','databasechangelog','databasechangeloglock')")) {
+                            + "AND schemaname NOT LIKE 'pg!_toast%' ESCAPE '!' "
+                            + "AND tablename NOT IN ('flyway_schema_history','databasechangelog','databasechangeloglock')")) {
                 while (rows.next()) tables.add(quoteIdentifier(rows.getString(1)) + "." + quoteIdentifier(rows.getString(2)));
             }
             if (!tables.isEmpty()) s.execute("TRUNCATE " + String.join(",", tables) + " RESTART IDENTITY CASCADE");

@@ -34,6 +34,11 @@ abstract class StorageScenario {
                 + " threads=" + java.lang.management.ManagementFactory.getThreadMXBean().getThreadCount()
                 + " connections=" + jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()", Integer.class));
         assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM records", Integer.class));
+        // A user schema may look like pg_toast without starting with the reserved pg_ prefix.
+        jdbc.execute("CREATE SCHEMA IF NOT EXISTS pg1toast_events");
+        jdbc.execute("CREATE TABLE IF NOT EXISTS pg1toast_events.marker (id INT GENERATED ALWAYS AS IDENTITY)");
+        assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM pg1toast_events.marker", Integer.class));
+        assertEquals(1, jdbc.queryForObject("INSERT INTO pg1toast_events.marker DEFAULT VALUES RETURNING id", Integer.class));
         if (Boolean.getBoolean("fixture.jedis")) {
             assertInstanceOf(org.springframework.data.redis.connection.jedis.JedisConnectionFactory.class,
                     redis.getConnectionFactory());
