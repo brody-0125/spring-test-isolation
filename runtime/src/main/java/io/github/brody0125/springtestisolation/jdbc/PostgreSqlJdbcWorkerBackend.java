@@ -8,11 +8,14 @@ import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import org.testcontainers.jdbc.ConnectionUrl;
 import javax.sql.DataSource;
 
 public final class PostgreSqlJdbcWorkerBackend implements JdbcWorkerBackend {
     public static final String ID = "postgresql";
+    private static final Set<String> MIGRATION_TABLES = Set.of(
+            "flyway_schema_history", "databasechangelog", "databasechangeloglock");
 
     @Override public String id() { return ID; }
 
@@ -65,10 +68,20 @@ public final class PostgreSqlJdbcWorkerBackend implements JdbcWorkerBackend {
         List<String> tables = new ArrayList<>();
         try (Connection c = store.openWorkerJdbc(); Statement s = c.createStatement()) {
             try (ResultSet rows = s.executeQuery(
-                    "SELECT schemaname, tablename FROM pg_tables WHERE schemaname NOT IN ('pg_catalog','information_schema') "
-                            + "AND schemaname NOT LIKE 'pg!_toast%' ESCAPE '!' "
-                            + "AND tablename NOT IN ('flyway_schema_history','databasechangelog','databasechangeloglock')")) {
-                while (rows.next()) tables.add(quoteIdentifier(rows.getString(1)) + "." + quoteIdentifier(rows.getString(2)));
+                    "SELECT schemaname, tablename, pg_catalog.pg_is_other_temp_schema(n.oid) "
+                            + "FROM pg_catalog.pg_tables JOIN pg_catalog.pg_namespace n ON n.nspname = schemaname "
+                            + "WHERE schemaname NOT IN ('pg_catalog','information_schema') "
+                            + "AND schemaname NOT LIKE 'pg!_toast%' ESCAPE '!'")) {
+                while (rows.next()) {
+                    String name = rows.getString(2);
+                    String table = quoteIdentifier(rows.getString(1)) + "." + quoteIdentifier(name);
+                    if (rows.getBoolean(3)) {
+                        throw new SQLException("Cannot reset PostgreSQL: another session owns temporary table "
+                                + table + ". Drop it in that session before cleanup or use ON COMMIT DROP "
+                                + "and commit before the class boundary.", "0A000");
+                    }
+                    if (!MIGRATION_TABLES.contains(name)) tables.add(table);
+                }
             }
             if (!tables.isEmpty()) s.execute("TRUNCATE " + String.join(",", tables) + " RESTART IDENTITY CASCADE");
         }
