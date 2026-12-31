@@ -32,6 +32,8 @@ See the [Unreleased changelog](CHANGELOG.md#unreleased) for changes after that v
 
 Unsupported: `@Nested` with its own context, `@ContextHierarchy`, Redis Cluster/Sentinel (wontfix for test isolation — [decision note](docs/redis-cluster-sentinel-decision.md)). `@Nested` that inherits the enclosing class context is supported; nested classes share worker storage until the enclosing class ends. Supported runners: JUnit Jupiter (default), TestNG (`useTestNG()`), Kotest on JUnit Platform (`kotest-runner-junit5`). TestNG parallel data providers (`@DataProvider(parallel = true)`) are rejected before the provider runs. The standalone Kotest Gradle plugin is unsupported.
 
+Worker isolation does not support static member classes as test classes, even if the runner selects them directly. Move an independent test to a top-level class. You can still use a static member class for Spring configuration.
+
 For nested tests, isolation compares effective Spring TestContext cache keys, including test property sources, active profiles and context customizers. A different key is rejected rather than treated as an inherited context.
 
 ## Repository layout
