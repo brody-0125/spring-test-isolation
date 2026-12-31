@@ -247,6 +247,42 @@ Use `WorkerStore.channel(name)` and `WorkerStore.channelPattern(pattern)` for Pu
 
 Keep `@DirtiesContext` when hooks cannot undo context mutations. When a method-level context refresh replaces the active context, the runtime tracks and resumes the replacement before the next test method; the replacement also participates in the class-boundary quiesce and reset if still active. A final dirty method does not load a context solely for cleanup.
 
+### Flyway migrations on PostgreSQL workers
+
+The isolation customizer sets `spring.flyway.enabled=false` even when a test
+requests `true`. It points `spring.flyway.url` at the worker database, but
+[Spring Boot 3.5.1](https://github.com/spring-projects/spring-boot/blob/v3.5.1/spring-boot-project/spring-boot-autoconfigure/src/main/java/org/springframework/boot/autoconfigure/flyway/FlywayAutoConfiguration.java#L99-L105)
+does not run Flyway automatically with that setting. A worker can therefore
+have the correct JDBC URL and still lack the tables your application needs.
+
+For an empty worker schema, add Flyway and its PostgreSQL module to the test
+classpath. Use your existing `db/migration` scripts or put test-only migrations
+in `src/test/resources/db/migration`. Add this configuration to your tests:
+
+```java
+@TestConfiguration(proxyBeanMethods = false)
+class WorkerMigrations {
+    @Bean
+    Flyway workerFlyway(DataSource dataSource) {
+        Flyway flyway = Flyway.configure().dataSource(dataSource).load();
+        flyway.migrate();
+        return flyway;
+    }
+}
+```
+
+Use the worker `DataSource`, never the admin connection. Add
+`@Import(WorkerMigrations.class)` to the test and `@DependsOn("workerFlyway")`
+to beans that read those tables during startup. If your test database
+already contains tables, review its migration history before choosing a
+baseline. The [PostgreSQL fixture](verification/src/test/java/example/JdbcTcIsolationFlywayTest.java)
+uses baseline version 0 because its init function creates a marker table
+before V1.
+
+A reset keeps `flyway_schema_history` but clears ordinary rows. Flyway does
+not replay an applied migration just to reload seed data. Restore any rows
+you need in a `ClassBoundary.reset()` hook or in the test setup.
+
 ### PostgreSQL temporary tables
 
 PostgreSQL ties a temporary table to the physical connection that created it.
