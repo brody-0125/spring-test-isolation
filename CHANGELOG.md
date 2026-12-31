@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Document and test why PostgreSQL restarts column-owned sequences during a worker reset but leaves standalone sequences running.
+
 - Clarify that PostgreSQL worker resets do not refresh materialized views. Add a fixture that verifies when the previous class’s rows disappear.
 
 - Explain why setting `spring.flyway.enabled=true` does not run migrations on isolated PostgreSQL workers and how to migrate the worker database explicitly.

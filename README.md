@@ -283,6 +283,24 @@ A reset keeps `flyway_schema_history` but clears ordinary rows. Flyway does
 not replay an applied migration just to reload seed data. Restore any rows
 you need in a `ClassBoundary.reset()` hook or in the test setup.
 
+### PostgreSQL sequences
+
+An empty table does not guarantee that the next insert will get the same ID.
+The worker uses [`TRUNCATE ... RESTART IDENTITY`](https://www.postgresql.org/docs/16/sql-truncate.html).
+PostgreSQL restarts sequences owned by columns of the truncated tables.
+A column default that calls `nextval` does not by itself establish
+[ownership](https://www.postgresql.org/docs/16/sql-createsequence.html).
+
+The [sequence fixture](verification/src/test/java/example/JdbcTcIsolationSequenceTest.java)
+starts two sequences at 41. The first insert returns 41 for both columns.
+After reset the table is empty, but the next insert returns 42 from the
+standalone sequence and 41 from the column-owned sequence.
+
+Use the ID returned by the insert instead of assuming a fixed starting ID.
+Do not change ownership just to reset a sequence shared by several tables.
+To run the fixture with Docker:
+`./gradlew :verification:jdbcTcTest --tests example.JdbcTcIsolationSequenceTest`.
+
 ### PostgreSQL materialized views
 
 A successful reset does not refresh [materialized views](https://www.postgresql.org/docs/16/rules-materializedviews.html).
