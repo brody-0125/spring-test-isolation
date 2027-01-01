@@ -279,9 +279,19 @@ baseline. The [PostgreSQL fixture](verification/src/test/java/example/JdbcTcIsol
 uses baseline version 0 because its init function creates a marker table
 before V1.
 
-A reset keeps `flyway_schema_history` but clears ordinary rows. Flyway does
-not replay an applied migration just to reload seed data. Restore any rows
-you need in a `ClassBoundary.reset()` hook or in the test setup.
+Use Flyway's default history table, `flyway_schema_history`, in PostgreSQL
+worker tests. A reset preserves its migration records but removes ordinary
+rows. Flyway therefore won't rerun an applied migration to reload seed data.
+Restore those rows in a `ClassBoundary.reset()` hook or in your test setup.
+
+If you [change the history table name](https://documentation.red-gate.com/flyway/reference/configuration/flyway-namespace/flyway-table-setting)
+to `orders_history`, the worker truncates it like any other application table.
+Flyway then lists V1 as pending even though the table it created still exists.
+Running that migration again can fail with “relation already exists”.
+
+The [history fixture](verification/src/test/java/example/JdbcTcIsolationFlywayHistoryTest.java)
+compares both names in separate schemas after the same reset. To run it with Docker:
+`./gradlew :verification:jdbcTcTest --tests example.JdbcTcIsolationFlywayHistoryTest`.
 
 ### PostgreSQL sequences
 

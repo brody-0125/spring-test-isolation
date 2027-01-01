@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Document and test why a PostgreSQL worker reset preserves Flyway's default history table but can leave migrations pending with a custom table name.
+
 - Document and test how a PostgreSQL `AFTER TRUNCATE` trigger can write a new audit row during worker cleanup.
 
 - Document and test why PostgreSQL restarts column-owned sequences during a worker reset but leaves standalone sequences running.
