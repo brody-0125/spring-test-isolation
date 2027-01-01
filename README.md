@@ -301,6 +301,29 @@ Do not change ownership just to reset a sequence shared by several tables.
 To run the fixture with Docker:
 `./gradlew :verification:jdbcTcTest --tests example.JdbcTcIsolationSequenceTest`.
 
+### PostgreSQL audit triggers
+
+A successful reset can leave a **new** row in an audit table. PostgreSQL
+runs [`AFTER TRUNCATE` triggers](https://www.postgresql.org/docs/16/sql-truncate.html#SQL-TRUNCATE-NOTES)
+after it truncates all the tables in the statement. A trigger on `orders`
+can therefore write to `audit_log` even when the reset truncates both tables.
+
+The [trigger fixture](verification/src/test/java/example/JdbcTcIsolationTruncateTriggerTest.java)
+seeds the audit log with `before`. After the reset, a fresh connection sees
+only `reset`, the marker written by the trigger. Without the trigger, the
+same reset leaves the log empty.
+
+If your test expects one reset marker, assert that exact result rather
+than counting rows. For example, with the fixture's worker `JdbcTemplate`:
+
+```java
+assertEquals(List.of("reset"), jdbc.queryForList("SELECT msg FROM trigger_fixture.audit_log", String.class));
+```
+
+This check catches unexpected events without deleting them. To run the
+fixture with Docker:
+`./gradlew :verification:jdbcTcTest --tests example.JdbcTcIsolationTruncateTriggerTest`.
+
 ### PostgreSQL materialized views
 
 A successful reset does not refresh [materialized views](https://www.postgresql.org/docs/16/rules-materializedviews.html).
