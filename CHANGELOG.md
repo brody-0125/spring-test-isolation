@@ -9,6 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Document and test how a PostgreSQL `AFTER TRUNCATE` trigger can write a new audit row during worker cleanup.
+
 - Document and test why PostgreSQL restarts column-owned sequences during a worker reset but leaves standalone sequences running.
 
 - Clarify that PostgreSQL worker resets do not refresh materialized views. Add a fixture that verifies when the previous class’s rows disappear.
