@@ -11,7 +11,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: { contents: read }
+    outputs:
+      unit: ${{ steps.scope.outputs.unit }}
+      integration: ${{ steps.scope.outputs.integration }}
+      cache: ${{ steps.scope.outputs.cache }}
+      maven: ${{ steps.scope.outputs.maven }}
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 2, persist-credentials: false }
+      - id: scope
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          set -euo pipefail
+          # A Gradle consumer fixture is shared with the Maven baseline.
+          unit=false integration=false cache=false maven=false
+          if [[ -z "$BASE_SHA" ]] || ! git diff --name-only -z --no-renames "$BASE_SHA" HEAD -- > "$RUNNER_TEMP/paths"; then
+            unit=true integration=true cache=true maven=true
+          else
+            while IFS= read -r -d '' file; do
+              case "$file" in
+                README.md|CHANGELOG.md|PUBLISHING.md|RELEASING.md|CONTRIBUTING.md|docs/*.md) ;;
+                verification/src/*|verification-peer/src/*) integration=true cache=true ;;
+                verification-gradle-consumer/*) integration=true maven=true ;;
+                verification-maven*/*|scripts/verify-maven*.sh) maven=true ;;
+                scripts/verify-gradle-consumer.sh) integration=true ;;
+                scripts/verify-config-cache.sh) cache=true ;;
+                scripts/verify-testng-providers.sh) unit=true ;;
+                *) unit=true integration=true cache=true maven=true; break ;;
+              esac
+            done < "$RUNNER_TEMP/paths"
+          fi
+          printf 'unit=%s\nintegration=%s\ncache=%s\nmaven=%s\n' \
+            "$unit" "$integration" "$cache" "$maven" >> "$GITHUB_OUTPUT"
+
   unit:
+    needs: changes
+    if: needs.changes.outputs.unit == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -26,6 +66,8 @@ jobs:
         run: bash scripts/verify-testng-providers.sh
 
   integration:
+    needs: changes
+    if: needs.changes.outputs.integration == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -42,6 +84,7 @@ jobs:
         with:
           name: nested-context-evidence
           path: build/evidence/nested-context/
+          retention-days: 7
           if-no-files-found: warn
 
       - name: Method-level dirty context boundary
@@ -52,6 +95,7 @@ jobs:
         with:
           name: dirty-context-evidence
           path: build/evidence/dirty-context/
+          retention-days: 7
           if-no-files-found: warn
 
       - name: MySQL worker provisioning failure cleanup
@@ -78,6 +122,7 @@ jobs:
             build/evidence/mysql-provisioning.log
             build/evidence/mysql-provisioning-results/
             verification/build/test-results/test/TEST-io.github.brody0125.springtestisolation.MysqlWorkerProvisioningSmokeTest.xml
+          retention-days: 7
           if-no-files-found: warn
 
       - name: Docker integration (verify.sh)
@@ -96,6 +141,8 @@ jobs:
         run: bash scripts/verify-gradle-consumer.sh
 
   config-cache:
+    needs: changes
+    if: needs.changes.outputs.cache == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -110,6 +157,8 @@ jobs:
           ./scripts/verify-config-cache.sh -Workers 2
 
   maven-baseline:
+    needs: changes
+    if: needs.changes.outputs.maven == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
